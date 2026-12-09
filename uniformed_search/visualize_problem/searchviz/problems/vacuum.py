@@ -93,6 +93,42 @@ def _vacuum_extras(state: VacuumState, parent: VacuumState | None, action: Move 
     return {"changed": changed}
 
 
+VACUUM_HEURISTICS: list[dict[str, Any]] = [
+    {
+        "id": "dirty",
+        "label": "Số phòng còn bẩn",
+        "description": "Mỗi phòng bẩn cần ít nhất một lần Hút bụi (chi phí 1). Admissible nhưng bỏ qua quãng đường đi.",
+        "admissible": True,
+    },
+    {
+        "id": "dirty_travel",
+        "label": "Số phòng bẩn + quãng đường",
+        "description": "Số lần hút cộng chi phí đi qua mọi phòng bẩn (mỗi bước đi tốn 2). Ở bài này nó đúng bằng chi phí thật còn lại.",
+        "admissible": True,
+    },
+]
+
+
+def h_dirty(state: VacuumState) -> int:
+    """Số phòng còn bẩn (mỗi phòng cần một lần hút, tốn 1)."""
+    return sum(1 for d in state[1:] if d)
+
+
+def h_dirty_travel(state: VacuumState) -> int:
+    """Số lần hút + chi phí đi từ phòng hiện tại qua phòng bẩn xa nhất ở cả hai phía."""
+    dirty_rooms = [i for i, d in enumerate(state[1:]) if d]
+    if not dirty_rooms:
+        return 0
+    lo, hi, robot = dirty_rooms[0], dirty_rooms[-1], state[0]
+    travel = (hi - lo) + min(abs(robot - lo), abs(robot - hi))
+    return len(dirty_rooms) * VACUUM_MOVE_COSTS["Hút bụi"] + travel * VACUUM_MOVE_COSTS["Trái"]
+
+
+def heuristic_infos() -> list[dict[str, Any]]:
+    """Các heuristic chọn được cho Vacuum (hiển thị trong giao diện)."""
+    return [dict(item) for item in VACUUM_HEURISTICS]
+
+
 def make_vacuum_domain(start_state: VacuumState) -> Domain:
     """Build the trace domain for one vacuum-world instance."""
     rooms = room_count(start_state)
@@ -116,6 +152,9 @@ def make_vacuum_domain(start_state: VacuumState) -> Domain:
         result_fields={"size": None, "start_board": None, "target_board": None, "rooms": rooms},
         step_cost=cost_vacuum,
         move_costs=dict(VACUUM_MOVE_COSTS),
+        heuristics={"dirty": h_dirty, "dirty_travel": h_dirty_travel},
+        heuristic_info={item["id"]: item for item in VACUUM_HEURISTICS},
+        default_heuristic="dirty",
     )
 
 
@@ -196,4 +235,5 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
         max_nodes=options.max_nodes,
         edits=options.edits,
         depth_limit=options.depth_limit,
+        heuristic=options.heuristic,
     )

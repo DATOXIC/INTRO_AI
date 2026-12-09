@@ -244,6 +244,11 @@ def shuffle_solvable(
     return cur
 
 
+def heuristic_infos() -> list[dict[str, Any]]:
+    """Các heuristic chọn được cho n-Puzzle (hiển thị trong giao diện)."""
+    return [dict(item) for item in NPUZZLE_HEURISTICS]
+
+
 def presets() -> list[dict[str, Any]]:
     """Return curated n-puzzle learning presets across 2x2, 3x3, and 4x4 sizes."""
     return [
@@ -322,6 +327,46 @@ def cost_npuzzle(board: Board, move: Move) -> int:
     return NPUZZLE_MOVE_COSTS[move]
 
 
+NPUZZLE_HEURISTICS: list[dict[str, Any]] = [
+    {
+        "id": "manhattan",
+        "label": "Manhattan",
+        "description": "Tổng khoảng cách |Δhàng| + |Δcột| của mọi ô tới vị trí đích. Chấp nhận được (admissible) vì mỗi bước tốn ≥ 1.",
+        "admissible": True,
+    },
+    {
+        "id": "manhattan_w",
+        "label": "Manhattan có trọng số",
+        "description": "|Δhàng| × 1 + |Δcột| × 2, khớp với chi phí (Lên/Xuống = 1, Trái/Phải = 2). Vẫn admissible và sát chi phí thật hơn.",
+        "admissible": True,
+    },
+    {
+        "id": "misplaced",
+        "label": "Số ô sai chỗ",
+        "description": "Đếm số ô khác vị trí đích (Hamming). Admissible nhưng yếu hơn Manhattan nên A* mở rộng nhiều nút hơn.",
+        "admissible": True,
+    },
+]
+
+
+def weighted_manhattan(board: Board, target_board: Board) -> int:
+    """Manhattan với chi phí thật: mỗi hàng lệch tốn 1, mỗi cột lệch tốn 2."""
+    size = len(board)
+    goal_pos: dict[int, tuple[int, int]] = {}
+    for r in range(size):
+        for c in range(size):
+            if target_board[r][c] != 0:
+                goal_pos[target_board[r][c]] = (r, c)
+    total = 0
+    for r in range(size):
+        for c in range(size):
+            val = board[r][c]
+            if val != 0:
+                gr, gc = goal_pos[val]
+                total += abs(r - gr) * NPUZZLE_MOVE_COSTS["Lên"] + abs(c - gc) * NPUZZLE_MOVE_COSTS["Trái"]
+    return total
+
+
 def make_npuzzle_domain(start_board: Board, target_board: Board) -> Domain:
     """Build the trace domain for one n-puzzle instance."""
     if len(start_board) != len(target_board):
@@ -361,6 +406,13 @@ def make_npuzzle_domain(start_board: Board, target_board: Board) -> Domain:
         },
         step_cost=cost_npuzzle,
         move_costs=dict(NPUZZLE_MOVE_COSTS),
+        heuristics={
+            "manhattan": lambda board: manhattan_distance(board, target_board),
+            "manhattan_w": lambda board: weighted_manhattan(board, target_board),
+            "misplaced": lambda board: misplaced_tiles(board, target_board),
+        },
+        heuristic_info={item["id"]: item for item in NPUZZLE_HEURISTICS},
+        default_heuristic="manhattan",
     )
 
 
@@ -444,6 +496,7 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
         max_nodes=options.max_nodes,
         edits=options.edits,
         depth_limit=options.depth_limit,
+        heuristic=options.heuristic,
     )
 
 

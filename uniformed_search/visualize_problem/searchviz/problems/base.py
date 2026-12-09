@@ -17,6 +17,7 @@ class SolveOptions:
     force_run: bool = False
     edits: Any = None
     depth_limit: int = 3
+    heuristic: str | None = None
 
 
 def parse_bool(value: Any, name: str, default: bool) -> bool:

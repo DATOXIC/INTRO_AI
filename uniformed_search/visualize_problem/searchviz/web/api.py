@@ -23,9 +23,18 @@ def _presets() -> dict[str, Any]:
         "problems": list(PROBLEMS),
         "algorithms": list(ALGORITHMS),
         "vacuum_rooms": list(range(vacuum.MIN_ROOMS, vacuum.MAX_ROOMS + 1)),
+        "heuristics": {npuzzle.KIND: npuzzle.heuristic_infos(), vacuum.KIND: vacuum.heuristic_infos()},
         "presets": get_presets(),
         "default_source_lines": get_source_lines("bfs", True, True),
     }
+
+
+def _parse_heuristic(value: Any) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Tham số 'heuristic' phải là chuỗi (tên heuristic).")
+    return value
 
 
 def _solve(payload: dict[str, Any]) -> dict[str, Any]:
@@ -43,6 +52,7 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
         force_run=parse_bool(payload.get("force_run"), "force_run", False),
         edits=payload.get("program"),
         depth_limit=parse_int(payload.get("depth_limit"), "depth_limit", DEFAULT_DEPTH_LIMIT, 0, MAX_DEPTH_LIMIT),
+        heuristic=_parse_heuristic(payload.get("heuristic")),
     )
     return PROBLEMS[problem_kind].solve(payload, options)
 

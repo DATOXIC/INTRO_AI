@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .models import RECURSIVE_ALGORITHMS, UCS_ALGORITHMS
+from .informed import best_first_lines
+from .iterative import iterative_lines
+from .models import BEST_FIRST_ALGORITHMS, ITERATIVE_ALGORITHMS, RECURSIVE_ALGORITHMS, UCS_ALGORITHMS
 from .program import apply_edits, build_program, render_lines
+from .rbfs import rbfs_lines
 from .recursive import recursive_lines
 
 
@@ -20,8 +23,14 @@ def get_source_lines(
     edits: Any = None,
 ) -> list[dict[str, Any]]:
     """Các dòng mã giả có đánh số, khớp với tùy chọn đang chọn (và chỉnh sửa nếu có)."""
+    if algorithm in BEST_FIRST_ALGORITHMS:
+        return best_first_lines(algorithm, graph_search)
+    if algorithm == "rbfs":
+        return rbfs_lines(graph_search)
     if algorithm in RECURSIVE_ALGORITHMS:
         return recursive_lines(algorithm, graph_search)
+    if algorithm in ITERATIVE_ALGORITHMS:
+        return iterative_lines(algorithm, graph_search)
     if algorithm in UCS_ALGORITHMS:
         graph_search, early_goal_test = True, False
     program, disabled, _ = apply_edits(build_program(algorithm, graph_search, early_goal_test), edits)

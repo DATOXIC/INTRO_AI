@@ -31,6 +31,21 @@
       test: (s, t, v) => { const n = nodeOf(t, s.cur_id); return !!n && n.path_cost >= v; },
       why: (s, v, t) => `nút #${s.cur_id} có g = ${nodeOf(t, s.cur_id).path_cost} (≥ ${v})`,
     },
+    f_ge: {
+      label: "f = g + h của nút đang xét ≥", unit: "", def: 6, edge: true,
+      test: (s, t, v) => { const n = nodeOf(t, s.cur_id); return !!n && n.f !== undefined && n.f >= v; },
+      why: (s, v, t) => `nút #${s.cur_id} có f = ${nodeOf(t, s.cur_id).f} (≥ ${v})`,
+    },
+    event_backup: {
+      label: "RBFS quay lui (best.f > f_limit)", noValue: true,
+      test: (s) => s.event_type === "backup",
+      why: () => "RBFS vừa quay lui: nhánh đang đi có f vượt giới hạn",
+    },
+    event_cheaper: {
+      label: "A* tìm thấy đường rẻ hơn", noValue: true,
+      test: (s) => s.event_type === "cheaper",
+      why: () => "vừa tìm thấy đường rẻ hơn tới một trạng thái đã có trong reached",
+    },
     node_is: {
       label: "chạm tới nút #", unit: "", def: 10, edge: true,
       test: (s, t, v) => s.cur_id === v || s.candidate_id === v,
@@ -38,7 +53,7 @@
     },
     event_dup: {
       label: "gặp nút trùng", noValue: true,
-      test: (s) => s.event_type === "skip_explored" || s.event_type === "skip_frontier" || s.event_type === "skip_cycle",
+      test: (s) => ["skip_explored", "skip_frontier", "skip_cycle", "skip_seen", "skip_reached"].includes(s.event_type),
       why: () => "vừa gặp một nút trùng (bị bỏ qua)",
     },
     event_goal: {
@@ -119,7 +134,63 @@
   function computeInvariants(t) {
     const algo = t.algorithm;
     const ucs = algo === "ucs" || algo === "ucs_fast";
+    const it = algo === "dls_it" || algo === "ids_it";
+    const bf = algo === "greedy" || algo === "astar";
     const defs = [];
+
+    if (algo === "rbfs") {
+      const val = (x) => (x === "∞" ? Infinity : x);
+      const out = [
+        {
+          label: "ngăn xếp luôn là MỘT đường đi liền mạch từ gốc",
+          tip: "RBFS chỉ giữ một đường đi: mỗi khung là con của khung ngay dưới nó.",
+          check: (prev, cur, mem, stepIdx) => {
+            const ids = t.steps[stepIdx].frontier_ids;
+            const gap = ids.findIndex((id, i) => i > 0 && t.nodes[id].parent_id !== ids[i - 1]);
+            mem.bad = gap < 0 ? null : `#${ids[gap]} không phải con của #${ids[gap - 1]}`;
+            return gap < 0;
+          },
+          stateful: true,
+        },
+        {
+          label: "f_limit của khung con = min(f_limit cha, alternative cha)",
+          tip: "Giới hạn truyền xuống là f tốt nhì (nhánh thay thế tốt nhất) hoặc giới hạn của tổ tiên, lấy cái nhỏ hơn.",
+          check: (prev, cur, mem, stepIdx) => {
+            const fr = t.steps[stepIdx].rbfs_frames || [];
+            const n = fr.length;
+            if (n < 2) { mem.bad = null; return true; }
+            const want = Math.min(val(fr[n - 2].f_limit), val(fr[n - 2].alt));
+            const ok = val(fr[n - 1].f_limit) === want;
+            mem.bad = ok ? null : `f_limit của #${fr[n - 1].id} là ${fr[n - 1].f_limit}, đáng lẽ ${want}`;
+            return ok;
+          },
+          stateful: true,
+        },
+        {
+          label: "f ghi nhớ không giảm khi đi xuống",
+          tip: "s.f = max(g + h, node.f): f của nút con không bao giờ nhỏ hơn f của cha.",
+          check: (prev, cur, mem, stepIdx) => {
+            const fr = t.steps[stepIdx].rbfs_frames || [];
+            const n = fr.length;
+            const ok = n < 2 || val(fr[n - 1].f) >= val(fr[n - 2].f);
+            mem.bad = ok ? null : `f của #${fr[n - 1].id} = ${fr[n - 1].f} < f của cha #${fr[n - 2].id} = ${fr[n - 2].f}`;
+            return ok;
+          },
+          stateful: true,
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null }))
+        .map((inv) => {
+          for (let i = 1; i < t.steps.length; i += 1) {
+            const s = t.steps[i];
+            if (s.event_type !== "dequeue" || s.cur_id === null) continue;
+            if (inv.firstPop === null) inv.firstPop = i;
+            if (inv.violation) continue;
+            if (!inv.check(null, s.cur_id, inv.mem, i)) inv.violation = { step: i, text: inv.mem.bad };
+          }
+          return inv;
+        });
+    }
 
     if (algo === "dls" || algo === "ids") {
       const out = [
@@ -180,13 +251,79 @@
           return ok;
         },
       });
-    } else if (algo === "dfs") {
+    } else if (algo === "dfs" || it) {
       defs.push({
         label: "Pop lấy nút ĐỈNH ngăn xếp",
         tip: "DFS dùng ngăn xếp LIFO: nút được lấy ra phải là nút vừa được push gần nhất.",
         check: (prevFrontier, cur) => prevFrontier[prevFrontier.length - 1] === cur,
         bad: (prevFrontier, cur) => `lấy #${cur} nhưng nút ở đỉnh là #${prevFrontier[prevFrontier.length - 1]}`,
       });
+      if (it) {
+        defs.push({
+          label: "Không nút nào trong frontier sâu hơn limit",
+          tip: "Nút ở tầng = limit vẫn được push nhưng bị cắt khi pop; không bao giờ có nút ở tầng > limit.",
+          stateful: true,
+          check: (prevFrontier, cur, mem, stepIdx) => {
+            const limit = t.steps[stepIdx].round_limit;
+            const deep = prevFrontier.find((id) => t.nodes[id].depth > limit);
+            mem.bad = deep === undefined ? null : `#${deep} ở tầng ${t.nodes[deep].depth} > limit ${limit}`;
+            return deep === undefined;
+          },
+        });
+        if (t.config.graph_search) {
+          defs.push({
+            label: "Mỗi trạng thái chỉ chờ MỘT lần trong frontier",
+            tip: "seen chặn push lại trạng thái đang chờ; ngăn xếp LIFO nên cũng không thể có bản thứ hai NGẮN hơn.",
+            stateful: true,
+            check: (prevFrontier, cur, mem) => {
+              const keys = prevFrontier.map((id) => stateKey(t, id));
+              const dup = keys.findIndex((k, i) => keys.indexOf(k) !== i);
+              mem.bad = dup < 0 ? null : `trạng thái của #${prevFrontier[dup]} xuất hiện hai lần trong frontier`;
+              return dup < 0;
+            },
+          });
+          defs.push({
+            label: "Trạng thái đã xét xong chỉ được mở lại bằng đường NGẮN hơn",
+            tip: "explored[trạng thái] là tầng nhỏ nhất đã xét; một nút cùng trạng thái chỉ được pop nếu nó nông hơn thế.",
+            stateful: true,
+            check: (prevFrontier, cur, mem, stepIdx) => {
+              const key = stateKey(t, cur);
+              const holder = t.steps[stepIdx - 1].explored_ids.find((id) => stateKey(t, id) === key);
+              const ok = holder === undefined || t.nodes[holder].depth > t.nodes[cur].depth;
+              mem.bad = ok ? null : `#${cur} ở tầng ${t.nodes[cur].depth} nhưng #${holder} đã xét xong ở tầng ${t.nodes[holder].depth}`;
+              return ok;
+            },
+          });
+        }
+      }
+    } else if (bf) {
+      const key = (id) => t.nodes[id].f;
+      const name = algo === "astar" ? "f = g + h" : "h";
+      defs.push({
+        label: `Pop lấy nút có ${name} NHỎ NHẤT`,
+        tip: algo === "astar"
+          ? "A* luôn mở rộng nút có f nhỏ nhất; với h chấp nhận được, lời giải đầu tiên tìm được là tối ưu."
+          : "Greedy luôn mở rộng nút có h nhỏ nhất (gần đích nhất theo ước lượng), bất kể đã đi tốn bao nhiêu.",
+        check: (prevFrontier, cur) => prevFrontier.every((id) => key(id) >= key(cur)),
+        bad: (prevFrontier, cur) => {
+          const better = prevFrontier.find((id) => key(id) < key(cur));
+          return `lấy #${cur} (${name} = ${key(cur)}) nhưng #${better} chỉ có ${name} = ${key(better)}`;
+        },
+      });
+      if (algo === "astar") {
+        defs.push({
+          label: "f của nút được pop không giảm",
+          tip: "Với h nhất quán (consistent), f dọc đường đi không giảm nên các nút được mở rộng theo f tăng dần.",
+          stateful: true,
+          check: (prevFrontier, cur, mem) => {
+            const f = key(cur);
+            const ok = mem.last === undefined || f >= mem.last;
+            mem.bad = ok ? null : `nút #${cur} có f=${f}, sau khi đã mở rộng nút có f=${mem.last}`;
+            mem.last = Math.max(f, mem.last === undefined ? f : mem.last);
+            return ok;
+          },
+        });
+      }
     } else if (ucs) {
       defs.push({
         label: "Pop lấy nút có g NHỎ NHẤT",
@@ -213,7 +350,7 @@
         },
       });
     }
-    if (t.config.graph_search || ucs) {
+    if ((t.config.graph_search || ucs) && !it) {
       defs.push({
         label: "Mỗi trạng thái chỉ được mở rộng một lần",
         tip: "Tập explored giúp không mở rộng lại trạng thái đã xong.",

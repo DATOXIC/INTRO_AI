@@ -770,6 +770,10 @@ body.present .whatif-box, body.present .whatif-hint { display: none; }
 :root[data-theme="dark"] { --orange: #fdba74; --orange-soft: rgba(249, 115, 22, 0.13); --orange-border: rgba(249, 115, 22, 0.45); }
 .pill-orange { background: var(--orange-soft); color: var(--orange); border-color: var(--orange-border); }
 .dot-orange { background: var(--orange-dot); }
+:root { --violet: #6d28d9; --violet-dot: #8b5cf6; --violet-soft: #f5f3ff; --violet-border: #c4b5fd; }
+:root[data-theme="dark"] { --violet: #c4b5fd; --violet-soft: rgba(139, 92, 246, 0.14); --violet-border: rgba(139, 92, 246, 0.45); }
+.pill-violet { background: var(--violet-soft); color: var(--violet); border-color: var(--violet-border); }
+.dot-violet { background: var(--violet-dot); }
 .code-line.active-amber { background: rgba(249, 115, 22, 0.3); border-left-color: #fb923c; color: #fff; }
 .code-line.active-amber .line-num { color: #e2e8f0; font-weight: 700; }
 
@@ -794,3 +798,17 @@ body.present .line-note { font-size: calc(var(--fs-code) + 2px); }
 .depth-head span { font-size: var(--fs-tiny); color: var(--text-muted); }
 .queue-strip.depth-strip { min-height: 88px; padding: 4px 2px 6px; }
 body.present .depth-table { max-height: none; }
+
+/* RBFS: khung đang chạy (f_limit, alternative, successors) và ghi chú heuristic */
+.rbfs-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.heuristic-hint {
+  margin: 6px 0 0;
+  max-width: 62ch;
+  line-height: 1.45;
+}

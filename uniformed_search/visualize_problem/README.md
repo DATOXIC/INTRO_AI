@@ -2,9 +2,9 @@
 
 Trực quan hóa các thuật toán tìm kiếm cổ điển (môn Introduction to AI).
 Hiện có:
-- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, xem mục dưới).
+- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, và bản **lặp** dùng frontier / explored / seen), và ba thuật toán **có thông tin**: **Greedy BFS**, **A\*** và **RBFS** (xem các mục dưới).
 - **Bài toán:** n-Puzzle (2×2, 3×3, 4×4) và Vacuum Robot với 2–6 phòng.
-- **Chi phí hành động** (chỉ UCS dùng để chọn nút; BFS/DFS vẫn báo chi phí lời giải): n-Puzzle Lên/Xuống = 1, Trái/Phải = 2; Vacuum di chuyển = 2, hút bụi = 1.
+- **Chi phí hành động** (UCS và A\* / RBFS dùng để chọn nút; BFS/DFS vẫn báo chi phí lời giải): n-Puzzle Lên/Xuống = 1, Trái/Phải = 2; Vacuum di chuyển = 2, hút bụi = 1.
 - Chế độ **so sánh** hai thuật toán bất kỳ trên cùng bài toán và chế độ **dự đoán**.
 
 Trang web: https://datoxic.github.io/INTRO_AI/
@@ -49,8 +49,11 @@ visualize_problem/
 │   ├── core/               lõi thuật toán, không biết bài toán cụ thể
 │   │   ├── models.py         Node, Problem, Domain, hằng số
 │   │   ├── primitives.py     Queue/Stack, child_node, solution
-│   │   ├── algorithms.py     BFS, DFS, UCS, UCS_fast, DLS, IDS (bản chạy thuần)
+│   │   ├── algorithms.py     BFS, DFS, UCS, UCS_fast, DLS, IDS, DLS_iter, IDS_iter, Greedy_BFS, A_Star, RBFS (bản chạy thuần)
 │   │   ├── recursive.py      DLS / IDS đệ quy có ghi vết (ngăn xếp lời gọi thay frontier)
+│   │   ├── iterative.py      DLS / IDS không đệ quy có ghi vết (frontier + explored + seen)
+│   │   ├── informed.py       Greedy BFS và A* có ghi vết (hàng đợi ưu tiên + reached)
+│   │   ├── rbfs.py           RBFS đệ quy có ghi vết (f_limit, alternative, f được ghi nhớ)
 │   │   ├── program.py        mã giả dưới dạng cây lệnh; tắt dòng, đổi chỗ dòng
 │   │   ├── engine.py         trình thực thi cây lệnh, ghi từng dòng đã chạy
 │   │   ├── recorder.py       ghi nút/bước, gói kết quả JSON
@@ -66,7 +69,7 @@ visualize_problem/
 ├── ui/                     giao diện: index.html, styles.css, app.js (trình xem chính),
 │                           debugger.js (điểm dừng), whatif.js (tắt/đổi chỗ dòng), theme.js,
 │                           pyodide_worker.js (chạy Python trong trình duyệt)
-├── tests/                  test_bfs_core, test_ucs, test_program_edits, test_recursive,
+├── tests/                  test_bfs_core, test_ucs, test_program_edits, test_recursive, test_iterative, test_informed,
 │                           test_golden_traces, test_structure
 ├── tools/build_site.py     đóng gói dist/ cho GitHub Pages
 └── run.py                  chạy cục bộ
@@ -122,6 +125,47 @@ Viết đúng như giáo trình: `recursive_dls(node, problem, limit)` trả v�
 - DLS có ô **Giới hạn độ sâu l**; IDS tự tăng. Cây của IDS là cây của vòng sâu nhất (cùng đường đi dùng lại cùng `id`),
   nhưng "Đã sinh / Đã mở rộng" đếm đủ mọi vòng nên thấy rõ chi phí lặp lại của IDS.
 - Mã giả DLS / IDS chỉ đọc (không tắt, đổi chỗ dòng) và chưa có chế độ Dự đoán. API: `"depth_limit"` (0 đến 30) cho DLS.
+
+## DLS lặp và IDS lặp (frontier, explored, seen)
+
+Bản **không đệ quy** của hai thuật toán trên, viết như BFS / DFS: một vòng `while frontier` với ba mảng.
+- `frontier`: ngăn xếp (push / pop ở đỉnh). Duyệt `reversed(actions)` để nước đầu tiên được pop trước, nên đi cùng thứ tự với bản đệ quy.
+- `seen`: trạng thái **đang chờ** trong frontier -> tầng của nó (tra cứu O(1) thay vì quét frontier). Xóa khỏi `seen` khi nút được pop.
+- `explored`: trạng thái **đã xét xong** (đã pop; mở rộng, hoặc bị cắt vì chạm giới hạn) -> tầng nhỏ nhất.
+- Child chỉ bị bỏ khi đã có trong `explored` hoặc `seen` ở tầng `<= child.depth`. Phải so cả **tầng** chứ không chỉ "đã có
+  mặt": DLS là DFS nên hay gặp một trạng thái bằng đường dài trước, nếu chặn mọi trạng thái đã thấy thì đường ngắn hơn bị
+  mất và có thể mất lời giải trong giới hạn. Gặp đường ngắn hơn thì nhận lại (sự kiện "ĐƯỜNG NGẮN HƠN → NHẬN LẠI").
+- Ô **Dùng explored + seen** trong Tùy chọn: tắt là Tree Search (mọi nút con đều được push, chưa tối ưu).
+- Giao diện có thêm ô **seen**; ngăn xếp, explored và seen đều hiển thị tầng `d` của từng nút. Bước `skip_seen` hiếm gặp
+  trong n-Puzzle / Vacuum nhỏ (cần một chu trình ngắn quay về trạng thái đang chờ), nên được kiểm thử bằng một đồ thị mẫu
+  trong `tests/test_iterative.py`.
+- Chi phí: bộ nhớ tăng từ O(b·l) lên O(số trạng thái đã thấy), đổi lại không xét lại các trạng thái đã xét xong. Với IDS,
+  `generated` có thể nhỉnh hơn bản đệ quy ở cỡ nhỏ (frontier sinh hết anh em trước khi xuống sâu), và ít hơn rõ rệt khi
+  lời giải sâu (8-Puzzle ở độ sâu 12 đến 14: khoảng 12 đến 16% nút sinh ra ít hơn). Mã giả chỉ đọc, chưa có chế độ Dự đoán.
+
+## Greedy BFS, A* và RBFS (tìm kiếm có thông tin)
+
+Cần một **heuristic** `h(n)` do bài toán cung cấp; chọn trong Tùy chọn (API: `"heuristic"`, mặc định là heuristic đầu tiên).
+| Bài toán | Heuristic | Ghi chú |
+|---|---|---|
+| n-Puzzle | `manhattan` (mặc định) | Tổng `\|Δhàng\| + \|Δcột\|`; admissible vì mỗi bước tốn ≥ 1 |
+| | `manhattan_w` | `\|Δhàng\|×1 + \|Δcột\|×2`, khớp chi phí Lên/Xuống = 1, Trái/Phải = 2; sát chi phí thật hơn |
+| | `misplaced` | Số ô sai chỗ; yếu hơn nên A\* mở nhiều nút hơn |
+| Vacuum | `dirty` (mặc định) | Số phòng còn bẩn (mỗi phòng cần một lần hút, tốn 1) |
+| | `dirty_travel` | Số lần hút + chi phí đi qua mọi phòng bẩn; ở bài này đúng bằng chi phí thật |
+
+Cả bốn heuristic đều **admissible** (`tests/test_informed.py` so với UCS trên mọi trạng thái Vacuum 2 đến 4 phòng và nhiều bảng n-Puzzle).
+- **Greedy BFS** (`f = h`) và **A\*** (`f = g + h`): `frontier` là hàng đợi ưu tiên, giao diện liệt kê theo thứ tự pop (hòa `f` thì nút vào
+  trước ra trước). `reached` hiển thị ở ô **seen/reached**: Greedy là tập trạng thái đã từng được sinh, A\* là `trạng thái -> g nhỏ nhất`.
+  Ô **explored** chỉ là các nút đã mở rộng, để theo dõi thứ tự (mã giả không có). A\* không xóa nút cũ khỏi hàng đợi: nút bị
+  đánh dấu "CŨ" và bị bỏ qua khi pop. Mỗi thẻ ghi `g+h=f` (A\*) hoặc `h` (Greedy). Ô **Dùng reached** tắt là Tree Search
+  (Greedy lặp vô tận trên các trạng thái cũ cho tới giới hạn an toàn).
+- **RBFS**: đệ quy, chỉ giữ một đường đi. Ô "frontier" là **ngăn xếp lời gọi** (thẻ ghi `f` ghi nhớ), ô **khung đang chạy** cho thấy
+  `node.f`, `f_limit`, `alternative` và các successors xếp theo `f`; khi `best.f > f_limit` nó quay lui, quên nhánh nhưng ghi nhớ f
+  tốt nhất (sự kiện "QUAY LUI"). Nút sinh lại dùng cùng `id`, nên "Đã sinh" lớn hơn số nút trên cây. Ô **Kiểm tra chu trình** bật là bỏ
+  nút con trùng trạng thái trên đường đi (như `path_states` trong notebook). Có thêm dòng `if best.f == ∞: return failure, ∞`
+  (không có trong mã giả gốc) để RBFS không lặp mãi khi mọi nhánh đều bế tắc.
+- Mã giả chỉ đọc; Greedy và A\* có chế độ **Dự đoán** cho câu hỏi "nút nào được pop tiếp", RBFS thì chưa.
 
 ## Lưu ý về UCS
 

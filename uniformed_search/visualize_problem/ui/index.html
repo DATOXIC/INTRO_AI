@@ -36,6 +36,11 @@
             <button type="button" class="seg-btn" data-algo="ucs_fast" title="UCS tối ưu: best_cost, nút cũ bị bỏ qua khi pop">UCS tối ưu</button>
             <button type="button" class="seg-btn" data-algo="dls" title="DLS đệ quy: DFS có giới hạn độ sâu, trả về lời giải / cutoff / failure">DLS</button>
             <button type="button" class="seg-btn" data-algo="ids" title="IDS đệ quy: lặp DLS với giới hạn 0, 1, 2, ... đến khi tìm thấy">IDS</button>
+            <button type="button" class="seg-btn" data-algo="dls_it" title="DLS không đệ quy: vòng while với frontier (ngăn xếp), explored và seen">DLS lặp</button>
+            <button type="button" class="seg-btn" data-algo="ids_it" title="IDS không đệ quy: lặp DLS lặp với giới hạn 0, 1, 2, ..., mỗi vòng làm lại frontier, explored, seen">IDS lặp</button>
+            <button type="button" class="seg-btn" data-algo="greedy" title="Greedy best-first: hàng đợi ưu tiên theo f = h(n), chỉ nhìn còn bao xa, không đảm bảo tối ưu">Greedy</button>
+            <button type="button" class="seg-btn" data-algo="astar" title="A*: hàng đợi ưu tiên theo f = g + h(n), tối ưu khi h chấp nhận được">A*</button>
+            <button type="button" class="seg-btn" data-algo="rbfs" title="RBFS: đệ quy best-first, chỉ giữ một đường đi, quay lui khi f vượt nhánh thay thế tốt nhất">RBFS</button>
           </div>
           <select id="presetSelect" class="select-input" aria-label="Chọn đề bài mẫu"></select>
         </div>
@@ -85,6 +90,16 @@
       <p id="ucsOptionNote" class="option-note-block hidden">UCS luôn là <b>Graph Search</b> và kiểm tra đích <b>khi lấy nút ra</b> (Late Goal), đúng như mã giả trên slide, nên hai tùy chọn dưới đây không áp dụng.</p>
 
       <p id="recOptionNote" class="option-note-block hidden">DLS và IDS là thuật toán <b>đệ quy</b>: không có frontier, <b>ngăn xếp lời gọi</b> thay thế nó. Ô bên dưới bật <b>kiểm tra chu trình</b> (bản tối ưu); tắt đi là đúng mã giả gốc (bản chưa tối ưu).</p>
+
+      <p id="infOptionNote" class="option-note-block hidden"></p>
+
+      <div id="heuristicBlock" class="option-block hidden">
+        <label class="control-label" for="heuristicSelect">Heuristic h(n)</label>
+        <div class="inline-pair">
+          <select id="heuristicSelect" class="select-input" aria-label="Chọn heuristic"></select>
+        </div>
+        <p id="heuristicHint" class="option-note heuristic-hint"></p>
+      </div>
 
       <div id="depthLimitBlock" class="option-block hidden">
         <label class="control-label" for="depthLimitInput">Giới hạn độ sâu l</label>
@@ -240,7 +255,7 @@
             </div>
 
             <div class="moves-row">
-              <code class="moves-label">for move in actions(cur_node)</code>
+              <code class="moves-label" id="movesLabel">for move in actions(cur_node)</code>
               <div id="movesRow" class="moves-chips"></div>
               <span id="costLegend" class="cost-legend hidden"></span>
             </div>
@@ -251,6 +266,21 @@
               <span class="block-title"><i class="dot dot-sky"></i>explored <small id="exploredKind">đã mở rộng xong</small> <span id="exploredCountBadge" class="count-pill pill-sky">0</span></span>
             </div>
             <div id="exploredList" class="queue-strip"></div>
+          </div>
+
+          <div class="stage-block hidden" id="seenBlock" data-zone="seen">
+            <div class="block-head">
+              <span class="block-title"><i class="dot dot-violet"></i><span id="seenTitle">seen</span> <small id="seenKind">trạng thái đang chờ trong frontier → tầng</small> <span id="seenCountBadge" class="count-pill pill-violet">0</span></span>
+            </div>
+            <div id="seenList" class="queue-strip"></div>
+          </div>
+
+          <div class="stage-block hidden" id="rbfsBlock" data-zone="rbfs">
+            <div class="block-head">
+              <span class="block-title"><i class="dot dot-violet"></i>khung đang chạy <small id="rbfsKind">successors của nút trên đỉnh ngăn xếp, xếp theo f</small> <span id="rbfsCountBadge" class="count-pill pill-violet">0</span></span>
+            </div>
+            <div id="rbfsInfo" class="rbfs-info"></div>
+            <div id="rbfsList" class="queue-strip"></div>
           </div>
         </div>
 

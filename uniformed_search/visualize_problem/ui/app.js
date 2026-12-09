@@ -49,12 +49,52 @@
     ids_next: { text: "IDS · TĂNG GIỚI HẠN", cls: "pill-orange" },
     ids_done: { text: "IDS TRẢ VỀ LỜI GIẢI", cls: "pill-emerald" },
     cutoff_result: { text: "DLS TRẢ VỀ CUTOFF", cls: "pill-orange" },
+    init_seen: { text: "TẠO seen", cls: "pill-violet" },
+    update_seen: { text: "GHI VÀO seen", cls: "pill-violet" },
+    skip_seen: { text: "BỎ QUA · ĐÃ CÓ TRONG seen", cls: "pill-rose" },
+    leave_seen: { text: "XÓA KHỎI seen", cls: "pill-violet" },
+    shorter: { text: "ĐƯỜNG NGẮN HƠN → NHẬN LẠI", cls: "pill-emerald" },
+    ids_call: { text: "GỌI DLS_it", cls: "pill-indigo" },
+    init_reached: { text: "TẠO reached", cls: "pill-violet" },
+    update_reached: { text: "GHI VÀO reached", cls: "pill-violet" },
+    skip_reached: { text: "BỎ QUA · ĐÃ CÓ TRONG reached", cls: "pill-rose" },
+    cheaper: { text: "ĐƯỜNG RẺ HƠN → GHI ĐÈ reached", cls: "pill-emerald" },
+    init_succ: { text: "successors = []", cls: "pill-sky" },
+    add_succ: { text: "THÊM VÀO successors", cls: "pill-indigo" },
+    set_f: { text: "TÍNH f = max(g + h, node.f)", cls: "pill-violet" },
+    pick_best: { text: "CHỌN best (f NHỎ NHẤT)", cls: "pill-amber" },
+    get_alt: { text: "TÍNH alternative", cls: "pill-sky" },
+    backup: { text: "QUAY LUI · best.f > f_limit", cls: "pill-orange" },
+    dead_end: { text: "BẾ TẮC · return failure, ∞", cls: "pill-rose" },
+    update_f: { text: "GHI NHỚ best.f", cls: "pill-violet" },
   };
 
+  const IT_BADGES = {
+    init: "PUSH NÚT GỐC",
+    dequeue: "POP KHỎI NGĂN XẾP",
+    enqueue: "PUSH LÊN ĐỈNH NGĂN XẾP",
+    cutoff: "CUTOFF · TẦNG = limit",
+    return_end: "FRONTIER RỖNG",
+  };
   const REC_BADGES = {
     dequeue: "GỌI recursive_dls",
     check_late: "KIỂM TRA ĐÍCH",
     check_pass: "KHÔNG CHU TRÌNH → ĐI TIẾP",
+    goal_late: "TỚI ĐÍCH",
+  };
+
+  const BF_BADGES = {
+    init: "THÊM NÚT GỐC VÀO HÀNG ĐỢI ƯU TIÊN",
+    dequeue: "POP NÚT f NHỎ NHẤT",
+    enqueue: "CHÈN VÀO HÀNG ĐỢI THEO f",
+    check_pass: "TRẠNG THÁI MỚI → reached",
+    check_late: "CHƯA PHẢI ĐÍCH → MỞ RỘNG",
+  };
+  const RBFS_BADGES = {
+    dequeue: "GỌI rbfs",
+    check_late: "CHƯA PHẢI ĐÍCH → MỞ RỘNG",
+    check_pass: "KHÔNG TRÙNG ĐƯỜNG ĐI",
+    limit_ok: "best.f ≤ f_limit → ĐI TIẾP",
     goal_late: "TỚI ĐÍCH",
   };
 
@@ -71,10 +111,20 @@
 
   const isUcs = (algorithm) => algorithm === "ucs" || algorithm === "ucs_fast";
   const isRec = (algorithm) => algorithm === "dls" || algorithm === "ids";
+  const isIt = (algorithm) => algorithm === "dls_it" || algorithm === "ids_it";
+  const isLimited = (algorithm) => isRec(algorithm) || isIt(algorithm);
+  const isBF = (algorithm) => algorithm === "greedy" || algorithm === "astar";
+  const isRbfs = (algorithm) => algorithm === "rbfs";
+  const isInf = (algorithm) => isBF(algorithm) || isRbfs(algorithm);
 
   function badgeFor(ev, algorithm) {
     const base = EVENT_BADGES[ev] || { text: ev.toUpperCase(), cls: "pill-neutral" };
     if (isRec(algorithm) && REC_BADGES[ev]) return { ...base, text: REC_BADGES[ev] };
+    if (isIt(algorithm) && IT_BADGES[ev]) return { ...base, text: IT_BADGES[ev] };
+    if (isBF(algorithm) && BF_BADGES[ev]) {
+      return { ...base, text: algorithm === "greedy" && ev === "dequeue" ? "POP NÚT h NHỎ NHẤT" : BF_BADGES[ev] };
+    }
+    if (isRbfs(algorithm) && RBFS_BADGES[ev]) return { ...base, text: RBFS_BADGES[ev] };
     if (algorithm === "dfs" && DFS_BADGES[ev]) return { ...base, text: DFS_BADGES[ev] };
     if (isUcs(algorithm) && PQ_BADGES[ev]) return { ...base, text: PQ_BADGES[ev] };
     return base;
@@ -96,6 +146,28 @@
     explored: "các lời gọi đã trả về xong",
     frontierTitle: "Ngăn xếp sâu nhất",
   };
+  const IT_LABELS = {
+    kind: "ngăn xếp LIFO",
+    out: "đáy",
+    in: "push & pop ở ĐỈNH ▶",
+    container: "Ngăn xếp",
+    next: "Pop tiếp",
+    explored: "đã xét xong: trạng thái → tầng",
+    frontierTitle: "Ngăn xếp dài nhất",
+  };
+  const BF_LABELS = {
+    kind: "hàng đợi ưu tiên (f = g + h nhỏ nhất ra trước)",
+    out: "◀ pop f NHỎ NHẤT",
+    in: "chèn theo f ▶",
+    container: "Hàng đợi ưu tiên",
+    next: "f nhỏ nhất",
+    explored: "đã được mở rộng (chỉ để theo dõi thứ tự, mã giả không có)",
+  };
+  const RBFS_LABELS = {
+    ...REC_LABELS,
+    explored: "các nhánh đã quay lui (bị quên, giữ lại f)",
+    frontierTitle: "Ngăn xếp sâu nhất",
+  };
   const ALGO_LABELS = {
     bfs: { name: "BFS", kind: "hàng đợi FIFO", out: "◀ pop ở ĐẦU", in: "enqueue ở CUỐI ▶", container: "Hàng đợi", next: "Ra tiếp" },
     dfs: { name: "DFS", kind: "ngăn xếp LIFO", out: "đáy", in: "push & pop ở ĐỈNH ▶", container: "Ngăn xếp", next: "Pop tiếp" },
@@ -103,12 +175,21 @@
     ucs_fast: { name: "UCS tối ưu", ...PQ_LABELS },
     dls: { name: "DLS", ...REC_LABELS },
     ids: { name: "IDS", ...REC_LABELS },
+    dls_it: { name: "DLS lặp", ...IT_LABELS },
+    ids_it: { name: "IDS lặp", ...IT_LABELS },
+    greedy: {
+      name: "Greedy BFS", ...BF_LABELS, kind: "hàng đợi ưu tiên (h nhỏ nhất ra trước)", out: "◀ pop h NHỎ NHẤT",
+      in: "chèn theo h ▶", next: "h nhỏ nhất",
+    },
+    astar: { name: "A*", ...BF_LABELS },
+    rbfs: { name: "RBFS", ...RBFS_LABELS },
   };
 
   const state = {
     presets: [],
     problem: "npuzzle",
     algorithm: "bfs",
+    heuristics: {},
     vacStart: { robot: 0, dirt: [true, true] },
     vacuumRooms: [2, 3, 4, 5, 6],
     compare: { enabled: false, runs: [], sides: [], maxTick: 0, algos: ["bfs", "dfs"] },
@@ -142,7 +223,7 @@
       renderStep();
     },
     predictActive: () => state.predict.enabled,
-    isRecursive: () => isRec(state.algorithm),
+    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm),
     rerun: () => runSearch(false),
     solveOriginal: () => apiJson("/api/solve", { method: "POST", body: JSON.stringify(buildPayload(true)) }),
   };
@@ -176,6 +257,20 @@
     graphSearchHint: document.getElementById("graphSearchHint"),
     kpiMaxFrontierLabel: document.getElementById("kpiMaxFrontierLabel"),
     exploredKind: document.getElementById("exploredKind"),
+    seenBlock: document.getElementById("seenBlock"),
+    seenList: document.getElementById("seenList"),
+    seenKind: document.getElementById("seenKind"),
+    seenTitle: document.getElementById("seenTitle"),
+    rbfsBlock: document.getElementById("rbfsBlock"),
+    rbfsInfo: document.getElementById("rbfsInfo"),
+    rbfsList: document.getElementById("rbfsList"),
+    rbfsCountBadge: document.getElementById("rbfsCountBadge"),
+    heuristicBlock: document.getElementById("heuristicBlock"),
+    heuristicSelect: document.getElementById("heuristicSelect"),
+    heuristicHint: document.getElementById("heuristicHint"),
+    infOptionNote: document.getElementById("infOptionNote"),
+    seenCountBadge: document.getElementById("seenCountBadge"),
+    movesLabel: document.getElementById("movesLabel"),
     legendCutoff: document.getElementById("legendCutoff"),
     depthCard: document.getElementById("depthCard"),
     depthTable: document.getElementById("depthTable"),
@@ -620,11 +715,11 @@
   function renderCodePanel(sourceLines, activeLine, eventType, localVars, message = "") {
     els.codeLinesContainer.innerHTML = "";
     const activeCls =
-      ["skip_explored", "skip_frontier", "not_better", "skip_stale", "skip_cycle", "failure", "program_error"].includes(eventType)
+      ["skip_explored", "skip_frontier", "skip_seen", "not_better", "skip_stale", "skip_cycle", "failure", "program_error"].includes(eventType)
         ? "active-rose"
         : ["cutoff", "got_cutoff", "ids_next", "cutoff_result"].includes(eventType)
         ? "active-amber"
-        : ["goal_early", "goal_late", "goal_init", "unwind", "ids_done"].includes(eventType)
+        : ["goal_early", "goal_late", "goal_init", "unwind", "ids_done", "shorter"].includes(eventType)
         ? "active-emerald"
         : "active";
 
@@ -734,6 +829,25 @@
     else if (r.left < c.left) container.scrollLeft -= c.left - r.left + 8;
   }
 
+  // f đang được ghi nhớ của một nút RBFS tại bước này (khung của chính nó, hoặc ô successors của khung cha).
+  function rbfsF(step, id, node) {
+    const frames = (step && step.rbfs_frames) || [];
+    for (let k = frames.length - 1; k >= 0; k--) {
+      const fr = frames[k];
+      if (fr.id === id) return fr.f;
+      const sc = fr.succ.find((x) => x.id === id);
+      if (sc && sc.f !== null) return sc.f;
+    }
+    return node.f;
+  }
+
+  // Nhãn g / h / f ngắn gọn ở góc thẻ nút cho Greedy, A* và RBFS.
+  function infoLabel(node, algorithm, step = null) {
+    if (algorithm === "greedy") return `h=${node.h}`;
+    if (algorithm === "astar") return `${node.path_cost}+${node.h}=${node.f}`;
+    return `f=${step ? rbfsF(step, node.id, node) : node.f}`;
+  }
+
   const QUEUE_HEAD = 4;
   const QUEUE_TAIL = 4;
   const EXPLORED_TAIL = 6;
@@ -775,8 +889,10 @@
 
   function renderFrontierStrip(step, nodes, algorithm) {
     const labels = ALGO_LABELS[algorithm] || ALGO_LABELS.bfs;
-    const rec = isRec(algorithm);
-    const dfs = algorithm === "dfs" || rec;
+    const rbfs = isRbfs(algorithm);
+    const bf = isBF(algorithm);
+    const rec = isRec(algorithm) || rbfs;
+    const dfs = algorithm === "dfs" || rec || isIt(algorithm);
     const cost = isUcs(algorithm);
     const ev = step.event_type;
     const popId = ev === "dequeue" && !rec ? step.cur_id : null;
@@ -784,16 +900,18 @@
     const newId = rec
       ? ev === "dequeue" ? step.cur_id : null
       : ev === "enqueue" || ev === "init" || ev === "replace" ? step.candidate_id : null;
-    const topId = rec && (ev === "cutoff" || ev === "return_end") ? step.cur_id : null;
+    const topId = rec && ["cutoff", "return_end", "backup", "dead_end"].includes(ev) ? step.cur_id : null;
     const REC_GHOSTS = {
       got_cutoff: { cls: "card-popped", tag: { text: "TRẢ VỀ cutoff ↑", cls: "pill-orange" } },
       got_failure: { cls: "card-popped", tag: { text: "TRẢ VỀ failure ↑", cls: "pill-neutral" } },
       unwind: { cls: "card-popped", tag: { text: "TRẢ VỀ lời giải ↑", cls: "pill-emerald" } },
+      update_f: { cls: "card-popped", tag: { text: "QUAY LUI ↑ (f được ghi nhớ)", cls: "pill-orange" } },
     };
-    const dupId = ev === "skip_frontier" ? step.collision_id : null;
-    const rivalId = ["dup_frontier", "better", "not_better"].includes(ev) ? step.collision_id : null;
+    const dupId = ["skip_frontier", "skip_seen", "skip_reached"].includes(ev) ? step.collision_id : null;
+    const rivalId = ["dup_frontier", "better", "not_better", "cheaper"].includes(ev) ? step.collision_id : null;
     const ids = step.frontier_ids;
     const nextIdx = dfs ? ids.length - 1 : 0;
+    const labelOf = (id) => (bf ? infoLabel(nodes[id], algorithm) : rbfs ? infoLabel(nodes[id], algorithm, step) : null);
 
     const ghostSpec =
       rec && REC_GHOSTS[ev] && step.candidate_id !== null
@@ -804,7 +922,9 @@
         ? { id: staleId, cls: "card-collision", tag: { text: "NÚT CŨ ✕", cls: "pill-rose" } }
         : null;
     const ghost = ghostSpec
-      ? createNodeCard(nodes[ghostSpec.id], { cls: ghostSpec.cls, tag: ghostSpec.tag, clickable: false, cost })
+      ? createNodeCard(nodes[ghostSpec.id], {
+          cls: ghostSpec.cls, tag: ghostSpec.tag, clickable: false, cost, label: labelOf(ghostSpec.id),
+        })
       : null;
 
     renderCardStrip(els.frontierList, ids, nodes, {
@@ -814,14 +934,23 @@
       prepend: dfs ? null : ghost,
       append: dfs ? ghost : null,
       emptyText: `${labels.container} ${ghost ? "vừa cạn." : "đang rỗng."}`,
-      labelFor: rec && step.frame_limits ? (i) => `l=${step.frame_limits[i]}` : null,
+      labelFor: rbfs
+        ? (i) => (step.rbfs_frames && step.rbfs_frames[i] ? `f=${step.rbfs_frames[i].f}` : null)
+        : bf
+        ? (i) => infoLabel(nodes[ids[i]], algorithm)
+        : isRec(algorithm) && step.frame_limits
+        ? (i) => `l=${step.frame_limits[i]}`
+        : null,
       optsFor: (id, i) => {
         if (rec) {
           if (id === newId) return { cls: "card-new", tag: { text: "VỪA GỌI", cls: "pill-emerald" }, highlight: true };
           if (id === topId) {
-            return ev === "cutoff"
-              ? { cls: "card-front", tag: { text: "CUTOFF", cls: "pill-orange" }, highlight: true }
-              : { cls: "card-front", tag: { text: "SẮP TRẢ VỀ", cls: "pill-neutral" }, highlight: true };
+            const tag =
+              ev === "cutoff" ? { text: "CUTOFF", cls: "pill-orange" }
+              : ev === "backup" ? { text: "QUAY LUI", cls: "pill-orange" }
+              : ev === "dead_end" ? { text: "BẾ TẮC", cls: "pill-rose" }
+              : { text: "SẮP TRẢ VỀ", cls: "pill-neutral" };
+            return { cls: "card-front", tag, highlight: true };
           }
           return i === ids.length - 1 && !ghost ? { cls: "card-front", tag: { text: labels.next, cls: "pill-amber" } } : {};
         }
@@ -835,6 +964,7 @@
         if (id === dupId) return { cls: "card-collision", tag: { text: "TRÙNG!", cls: "pill-rose" }, highlight: true };
         if (id === rivalId) {
           if (ev === "better") return { cls: "card-collision", tag: { text: "g CAO HƠN → BỊ THAY", cls: "pill-rose" }, highlight: true };
+          if (ev === "cheaper") return { cls: "card-collision", tag: { text: "g CAO HƠN → SẼ THÀNH NÚT CŨ", cls: "pill-rose" }, highlight: true };
           if (ev === "not_better") return { cls: "card-front", tag: { text: "GIỮ NÚT NÀY", cls: "pill-emerald" }, highlight: true };
           return { cls: "card-front", tag: { text: "CÙNG TRẠNG THÁI", cls: "pill-amber" }, highlight: true };
         }
@@ -854,23 +984,126 @@
 
   function renderExploredStrip(step, nodes, cfg, algorithm) {
     const ev = step.event_type;
-    const newId = ev === "explore" ? step.cur_id : null;
+    const rbfs = isRbfs(algorithm);
+    const bf = isBF(algorithm);
+    const stack = isRec(algorithm) || rbfs;
+    const newId = ev === "explore" || (bf && ev === "check_late") ? step.cur_id : null;
     const dupId = ev === "skip_explored" ? step.collision_id : null;
-    renderCardStrip(els.exploredList, step.explored_ids, nodes, {
+    const ids = step.explored_ids;
+    renderCardStrip(els.exploredList, ids, nodes, {
       head: 0,
       tail: EXPLORED_TAIL,
       cost: isUcs(algorithm),
-      emptyText: isRec(algorithm)
+      labelFor: bf || rbfs ? (i) => infoLabel(nodes[ids[i]], algorithm, rbfs ? step : null) : null,
+      emptyText: rbfs
+        ? "Chưa nhánh nào phải quay lui."
+        : isRec(algorithm)
         ? "Chưa có lời gọi nào trả về."
+        : bf
+        ? "Chưa nút nào được mở rộng."
         : cfg.graph_search ? "Chưa có trạng thái nào được mở rộng xong." : "Tree Search: không có tập explored!",
       optsFor: (id) => {
-        if (isRec(algorithm)) {
-          return id === step.candidate_id && ["got_cutoff", "got_failure", "unwind"].includes(ev)
+        if (stack) {
+          return id === step.candidate_id && ["got_cutoff", "got_failure", "unwind", "update_f"].includes(ev)
             ? { cls: "card-new", tag: { text: "VỪA XONG", cls: "pill-emerald" }, highlight: true }
             : {};
         }
         if (id === dupId) return { cls: "card-collision", tag: { text: "TRÙNG!", cls: "pill-rose" }, highlight: true };
         if (id === newId) return { cls: "card-new", tag: { text: "MỚI", cls: "pill-emerald" }, highlight: true };
+        if (ev === "shorter" && id === step.collision_id) {
+          return { cls: "card-front", tag: { text: "TẦNG CAO HƠN → MỞ LẠI", cls: "pill-amber" }, highlight: true };
+        }
+        return {};
+      },
+    });
+  }
+
+  function renderSeenStrip(step, nodes, cfg, algorithm) {
+    const bf = isBF(algorithm);
+    const show = (isIt(algorithm) || bf) && cfg.graph_search;
+    els.seenBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const ev = step.event_type;
+    const ids = step.seen_ids || [];
+    els.seenCountBadge.textContent = String(ids.length);
+    renderCardStrip(els.seenList, ids, nodes, {
+      head: 4,
+      tail: 6,
+      labelFor: algorithm === "astar" ? (i) => `g=${nodes[ids[i]].path_cost}` : algorithm === "greedy" ? (i) => `h=${nodes[ids[i]].h}` : null,
+      emptyText: ev === "leave_seen" ? "seen vừa cạn." : bf ? "reached chưa được tạo." : "seen chưa được tạo.",
+      optsFor: (id) => {
+        if ((ev === "update_seen" || ev === "update_reached") && id === step.candidate_id) {
+          return { cls: "card-new", tag: { text: "MỚI", cls: "pill-emerald" }, highlight: true };
+        }
+        if (ev === "skip_seen" && id === step.collision_id) {
+          return { cls: "card-collision", tag: { text: "ĐANG CHỜ ≤ TẦNG", cls: "pill-rose" }, highlight: true };
+        }
+        if (ev === "skip_reached" && id === step.collision_id) {
+          return {
+            cls: "card-collision",
+            tag: { text: algorithm === "astar" ? "ĐÃ CÓ, g ≤ MỚI" : "ĐÃ CÓ TRONG reached", cls: "pill-rose" },
+            highlight: true,
+          };
+        }
+        if (ev === "cheaper" && id === step.collision_id) {
+          return { cls: "card-front", tag: { text: "g CAO HƠN → BỊ GHI ĐÈ", cls: "pill-amber" }, highlight: true };
+        }
+        return {};
+      },
+    });
+  }
+
+  function renderRbfsPanel(step, nodes, algorithm) {
+    const show = isRbfs(algorithm);
+    els.rbfsBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const frames = step.rbfs_frames || [];
+    const top = frames[frames.length - 1];
+    els.rbfsCountBadge.textContent = String(frames.length);
+    els.rbfsInfo.innerHTML = "";
+    if (!top) {
+      els.rbfsList.innerHTML = "";
+      els.rbfsList.appendChild(makePlaceholder("Chưa có khung nào (ngăn xếp lời gọi đang rỗng)."));
+      return;
+    }
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.rbfsInfo.appendChild(el);
+    };
+    chip(`node = #${top.id}`);
+    chip(`node.f = ${top.f}`);
+    chip(`f_limit = ${top.f_limit}`);
+    if (top.best !== null && top.best !== undefined) chip(`best = #${top.best}`);
+    if (top.alt !== null && top.alt !== undefined) chip(`alternative = ${top.alt}`);
+    const tail = frames.slice(-5);
+    const trail = (frames.length > tail.length ? "… → " : "") + tail.map((fr) => `#${fr.id}[f=${fr.f}, giới hạn ${fr.f_limit}]`).join(" → ");
+    chip(`Đường đi: ${trail}`, "meta-muted");
+
+    const ev = step.event_type;
+    const ids = top.succ.map((sc) => sc.id);
+    const fOf = new Map(top.succ.map((sc) => [sc.id, sc.f]));
+    renderCardStrip(els.rbfsList, ids, nodes, {
+      head: 6,
+      tail: 2,
+      labelFor: (i) => `f=${fOf.get(ids[i]) === null ? "?" : fOf.get(ids[i])}`,
+      emptyText: "successors = [] (chưa có nút con nào)",
+      optsFor: (id, i) => {
+        if (id === step.candidate_id && ["add_succ", "set_f"].includes(ev)) {
+          return { cls: "card-new", tag: { text: ev === "add_succ" ? "MỚI" : "TÍNH f", cls: "pill-emerald" }, highlight: true };
+        }
+        if (top.best !== null && top.best !== undefined && id === top.best && fOf.get(id) !== null) {
+          const isBackup = ev === "backup" || ev === "dead_end";
+          return {
+            cls: isBackup ? "card-collision" : "card-front",
+            tag: { text: isBackup ? "best.f > f_limit" : "best", cls: isBackup ? "pill-orange" : "pill-amber" },
+            highlight: true,
+          };
+        }
+        if (top.alt !== null && top.alt !== undefined && i === 1 && ids.length > 1) {
+          return { tag: { text: "alternative", cls: "pill-sky" } };
+        }
         return {};
       },
     });
@@ -919,7 +1152,7 @@
     els.pinnedNodeBar.classList.remove("hidden");
     const notes = [];
     if (node.is_duplicate) notes.push(`Bị cắt — trùng #${node.duplicate_of} ở ${dupWhere(node.duplicate_reason)}`);
-    if (isRec(state.trace.algorithm) && isCutoffAt(state.trace, node.id, state.currentStep)) notes.push("lời gọi trả về cutoff");
+    if (isLimited(state.trace.algorithm) && isCutoffAt(state.trace, node.id, state.currentStep)) notes.push("chạm giới hạn: cutoff");
     if (node.superseded_by !== null && node.superseded_by !== undefined) notes.push(`bị thay bởi #${node.superseded_by}`);
     if (node.replaces !== null && node.replaces !== undefined) notes.push(`thay thế #${node.replaces}`);
     els.pinnedTitle.textContent = `Chi tiết nút #${node.id}${notes.length ? ` (${notes.join("; ")})` : ""}`;
@@ -937,6 +1170,7 @@
       `action=${node.action || "ROOT"}`,
       `parent=${node.parent_id !== null ? "#" + node.parent_id : "None"}`,
     ];
+    if (node.h !== undefined && node.h !== null) metaItems.push(`h=${node.h}`, `f=${node.f}`);
     if (node.manhattan !== undefined && node.manhattan !== null) {
       metaItems.push(`h₁(Manhattan)=${node.manhattan}`, `h₀(Misplaced)=${node.misplaced}`, `inversions=${node.inversions}`);
     }
@@ -999,7 +1233,14 @@
     return true;
   }
 
-  const dupWhere = (reason) => (reason === "cycle" ? "tổ tiên trên đường đi (chu trình)" : reason);
+  const dupWhere = (reason) =>
+    reason === "cycle"
+      ? "tổ tiên trên đường đi (chu trình)"
+      : reason === "seen"
+      ? "seen (đã thấy ở tầng ≤)"
+      : reason === "reached"
+      ? "reached (đã từng được sinh)"
+      : reason;
 
   function expandRanks(trace) {
     if (!trace._ranks) {
@@ -1034,7 +1275,9 @@
     const nodes = trace.nodes;
     const showPruned = o.showPruned !== false;
     const ucs = isUcs(trace.algorithm);
-    const rec = isRec(trace.algorithm);
+    const inf = isInf(trace.algorithm);
+    const costAware = ucs || inf;
+    const rec = isLimited(trace.algorithm);
     const isSuperseded = (n) => n.superseded_step !== null && n.superseded_step !== undefined && stepIdx >= n.superseded_step;
 
     const isDupNow = (n) => n.is_duplicate && stepIdx >= (n.resolved_step ?? n.created_step);
@@ -1120,7 +1363,7 @@
 
       if (n.action && showText) {
         const lbl = svgEl("text", { x: (p1.x + p2.x) / 2 + 4, y: (p1.y + p2.y) / 2 + 3, "font-size": 10, fill: isSolEdge ? "#047857" : "#64748b" });
-        lbl.textContent = (MOVE_ARROWS[n.action] || "") + (ucs ? n.step_cost : "");
+        lbl.textContent = (MOVE_ARROWS[n.action] || "") + (costAware ? n.step_cost : "");
         gRoot.appendChild(lbl);
       }
     }
@@ -1177,9 +1420,9 @@
         text.textContent = isDupNow(n) ? `#${n.id}✕` : `#${n.id}`;
         if (isSuperseded(n)) text.setAttribute("text-decoration", "line-through");
         g.appendChild(text);
-        if (ucs && tf.scale >= 0.5) {
+        if (costAware && tf.scale >= 0.5) {
           const gl = svgEl("text", { x: pt.x, y: pt.y + 29, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)", fill: "#64748b" });
-          gl.textContent = `g=${n.path_cost}`;
+          gl.textContent = !inf ? `g=${n.path_cost}` : trace.algorithm === "greedy" ? `h=${n.h}` : `f=${n.f}`;
           g.appendChild(gl);
         }
 
@@ -1194,7 +1437,7 @@
       const title = svgEl("title");
       title.textContent = isDupNow(n)
         ? `Nút #${n.id} (BỊ CẮT - trùng #${n.duplicate_of} ở ${dupWhere(n.duplicate_reason)})`
-        : `Nút #${n.id} | tầng ${n.depth} | ${n.action || "ROOT"}${ucs ? ` | g=${n.path_cost}` : ""}${ranks.has(n.id) && n.expanded_step <= stepIdx ? ` | mở rộng thứ ${ranks.get(n.id)}` : ""}${n.manhattan != null ? " | Manhattan=" + n.manhattan : ""}`;
+        : `Nút #${n.id} | tầng ${n.depth} | ${n.action || "ROOT"}${costAware ? ` | g=${n.path_cost}` : ""}${inf ? ` | h=${n.h} | f=g+h=${n.f}` : ""}${ranks.has(n.id) && n.expanded_step <= stepIdx ? ` | mở rộng thứ ${ranks.get(n.id)}` : ""}${n.manhattan != null ? " | Manhattan=" + n.manhattan : ""}`;
       g.appendChild(title);
       gRoot.appendChild(g);
     }
@@ -1581,6 +1824,12 @@
     limit_reached: [],
     failure: [],
     ids_iter: ["frontier", "cur"],
+    init_seen: ["seen"],
+    leave_seen: ["seen", "cur"],
+    update_seen: ["seen", "child"],
+    skip_seen: ["check", "child", "seen"],
+    shorter: ["check", "child", "explored"],
+    ids_call: [],
     limit_ok: ["check", "cur"],
     init_cutoff: ["cur"],
     cutoff: ["check", "cur"],
@@ -1592,13 +1841,28 @@
     ids_next: ["explored"],
     ids_done: ["cur"],
     cutoff_result: [],
+    init_reached: ["seen"],
+    update_reached: ["seen", "child"],
+    skip_reached: ["check", "child", "seen"],
+    cheaper: ["check", "child", "seen"],
+    init_succ: ["rbfs"],
+    add_succ: ["rbfs", "child"],
+    set_f: ["rbfs", "child"],
+    pick_best: ["rbfs", "child"],
+    get_alt: ["rbfs", "child"],
+    backup: ["rbfs", "check", "frontier"],
+    dead_end: ["rbfs", "check", "frontier"],
+    update_f: ["rbfs", "frontier"],
   };
 
-  const ROOT_EVENTS = new Set(["init_root", "check_root", "init", "init_explored", "init_best", "ids_iter"]);
+  const ROOT_EVENTS = new Set([
+    "init_root", "check_root", "init", "init_explored", "init_best", "ids_iter", "init_seen", "ids_call", "init_reached",
+  ]);
   const CHILD_EVENTS = new Set([
     "gen_child", "check_pass", "check_goal", "skip_explored", "skip_frontier", "enqueue", "goal_early",
     "dup_frontier", "better", "not_better", "replace", "update_best", "skip_cycle", "got_cutoff", "got_failure",
-    "unwind",
+    "unwind", "skip_seen", "shorter", "update_seen", "skip_reached", "cheaper", "update_reached", "add_succ", "set_f",
+    "pick_best", "get_alt", "backup", "limit_ok", "update_f", "dead_end",
   ]);
 
   function applyFocus(eventType) {
@@ -1738,6 +2002,127 @@
     renderVerdict(verdict, true);
   }
 
+  const CHECK_IT_HTML = {
+    pop: [
+      "<code>cur_node</code> là <b>đích</b> ?",
+      "<code>cur_node.depth == limit</code> ? (chạm giới hạn)",
+      "",
+    ],
+    child: [
+      "<code>child</code> đã có trong <code>explored</code> ở tầng ≤ ?",
+      "<code>child</code> đã có trong <code>seen</code> ở tầng ≤ ?",
+      "",
+    ],
+  };
+  const IT_CHILD_EVENTS = new Set(["gen_child", "check_pass", "shorter", "skip_explored", "skip_seen", "update_seen", "enqueue"]);
+  const NO_NO = ["KHÔNG", "CÓ"];
+
+  function renderChecklistIt(step, cfg) {
+    const graph = cfg.graph_search;
+    const phase = IT_CHILD_EVENTS.has(step.event_type) ? "child" : "pop";
+    const st = ["idle", "idle", "idle"];
+    let verdict = null;
+    const wait = (text) => ({ cls: "verdict-wait", text });
+    const bad = (text, soi) => ({ cls: "verdict-bad", text, soi });
+    const good = (text) => ({ cls: "verdict-good", text });
+
+    switch (step.event_type) {
+      case "ids_iter":
+      case "ids_call":
+        verdict = wait("Vòng lặp mới: frontier, explored, seen bắt đầu lại từ rỗng");
+        break;
+      case "dequeue":
+        verdict = wait("Vừa pop — sắp kiểm tra đích và giới hạn…");
+        break;
+      case "leave_seen":
+        verdict = wait("Nút đã rời frontier nên bị xóa khỏi seen");
+        break;
+      case "check_late":
+        st[0] = "pass";
+        verdict = wait(graph ? "Chưa phải đích → ghi explored rồi xét giới hạn" : "Chưa phải đích → xét giới hạn");
+        break;
+      case "goal_late":
+        st[0] = "hit";
+        verdict = good("is_goal(cur_node) đúng — tìm thấy lời giải!");
+        break;
+      case "explore":
+        st[0] = "pass";
+        verdict = wait("Đã ghi explored — sắp xét giới hạn");
+        break;
+      case "cutoff":
+        st[0] = "pass";
+        st[1] = "fail";
+        verdict = wait("tầng = limit → ghi cutoff_occurred, KHÔNG mở rộng");
+        break;
+      case "limit_ok":
+        st[0] = "pass";
+        st[1] = "pass";
+        verdict = wait("tầng < limit → mở rộng nút này");
+        break;
+      case "gen_child":
+        verdict = wait(graph ? "Vừa sinh nút con — sắp kiểm tra explored rồi seen…" : "Vừa sinh nút con (Tree Search: không kiểm tra trùng)");
+        break;
+      case "skip_explored":
+        st[0] = "fail";
+        st[1] = "skipped";
+        verdict = bad("✗ BỎ QUA nút con (đã xét xong ở tầng ≤)", step.collision_id);
+        break;
+      case "shorter":
+        st[0] = "pass";
+        verdict = wait("Có trong explored nhưng ở tầng SÂU hơn → đường này ngắn hơn, nhận lại");
+        break;
+      case "check_pass":
+        if (step.code_tag === "check_explored") {
+          st[0] = "pass";
+          verdict = wait("Chưa có trong explored → kiểm tra seen");
+        } else {
+          st[0] = "pass";
+          st[1] = "pass";
+          verdict = wait("Chưa có trong seen → ghi seen rồi push");
+        }
+        break;
+      case "skip_seen":
+        st[0] = "pass";
+        st[1] = "fail";
+        verdict = bad("✗ BỎ QUA nút con (đang chờ ở tầng ≤)", step.collision_id);
+        break;
+      case "update_seen":
+        st[0] = "pass";
+        st[1] = "pass";
+        verdict = wait("Đã ghi seen — sắp push nút con");
+        break;
+      case "enqueue":
+        if (graph) {
+          st[0] = "pass";
+          st[1] = "pass";
+        }
+        verdict = good("✓ ĐÃ PUSH lên đỉnh ngăn xếp");
+        break;
+      case "return_end":
+        verdict = wait("Frontier rỗng → trả về cutoff hoặc failure");
+        break;
+      case "ids_next":
+        verdict = wait("cutoff → IDS tăng giới hạn rồi lặp lại");
+        break;
+      case "ids_done":
+        verdict = good("IDS trả về lời giải");
+        break;
+      case "cutoff_result":
+        verdict = wait("DLS trả về cutoff: chưa kết luận");
+        break;
+      default:
+        break;
+    }
+
+    const rows = [els.chkExplored, els.chkFrontier, els.chkGoal];
+    rows.forEach((row, i) => {
+      const hidden = i === 2 || (phase === "child" && !graph);
+      row.classList.toggle("hidden", hidden);
+      setCheckRow(row, st[i], CHECK_IT_HTML[phase][i], NO_NO);
+    });
+    renderVerdict(verdict, true);
+  }
+
   function renderVerdict(verdict, ucsLike) {
     els.checkVerdict.innerHTML = "";
     if (!verdict) return;
@@ -1755,9 +2140,209 @@
     }
   }
 
+  const BF_POP_EVENTS = new Set(["dequeue", "check_stale", "skip_stale", "check_late", "goal_late"]);
+  const BF_CHILD_EVENTS = new Set(["gen_child", "check_pass", "skip_reached", "cheaper", "update_reached", "enqueue"]);
+
+  // Hiện đúng số dòng của bảng kiểm tra: mỗi dòng {html, status}; các dòng dư bị ẩn.
+  function applyCheckRows(rows) {
+    [els.chkExplored, els.chkFrontier, els.chkGoal].forEach((row, i) => {
+      const spec = rows[i];
+      row.classList.toggle("hidden", !spec);
+      if (spec) setCheckRow(row, spec.status, spec.html, NO_NO);
+    });
+  }
+
+  function renderChecklistBF(step, cfg, algorithm) {
+    const graph = cfg.graph_search;
+    const astar = algorithm === "astar";
+    const ev = step.event_type;
+    const wait = (text) => ({ cls: "verdict-wait", text });
+    const bad = (text, soi) => ({ cls: "verdict-bad", text, soi });
+    const good = (text) => ({ cls: "verdict-good", text });
+    let rows = [];
+    let verdict = null;
+
+    if (BF_CHILD_EVENTS.has(ev)) {
+      if (!graph) {
+        verdict =
+          ev === "enqueue"
+            ? good(`✓ ĐÃ THÊM vào hàng đợi ưu tiên (xếp theo ${astar ? "f = g + h" : "h"})`)
+            : wait("Tree Search: không có reached, nút con nào cũng được thêm vào hàng đợi");
+      } else {
+        const inReached = { html: "<code>child.state</code> đã có trong <code>reached</code> ?", status: "idle" };
+        const notCheaper = { html: "<code>reached[child]</code> ≤ <code>child.g</code> ? (đường mới không rẻ hơn)", status: "idle" };
+        const replaced = step.candidate_id !== null && state.trace.nodes[step.candidate_id].replaces !== null
+          && state.trace.nodes[step.candidate_id].replaces !== undefined;
+        switch (ev) {
+          case "gen_child":
+            verdict = wait("Vừa sinh nút con — sắp kiểm tra reached…");
+            break;
+          case "check_pass":
+            inReached.status = "pass";
+            verdict = wait("Trạng thái MỚI (chưa có trong reached) → ghi reached rồi thêm vào");
+            break;
+          case "skip_reached":
+            inReached.status = "fail";
+            notCheaper.status = astar ? "fail" : "skipped";
+            verdict = bad(astar ? "✗ BỎ QUA nút con (reached đã có g ≤)" : "✗ BỎ QUA nút con (trạng thái đã được sinh)", step.collision_id);
+            break;
+          case "cheaper":
+            inReached.status = "fail";
+            notCheaper.status = "pass";
+            verdict = wait("Đã có trong reached nhưng đường này RẺ hơn → nhận lại, ghi đè reached");
+            break;
+          case "update_reached":
+            inReached.status = replaced ? "fail" : "pass";
+            notCheaper.status = astar ? (replaced ? "pass" : "skipped") : "skipped";
+            verdict = wait("Đã ghi reached — sắp thêm nút con vào hàng đợi");
+            break;
+          case "enqueue":
+            inReached.status = replaced ? "fail" : "pass";
+            notCheaper.status = astar ? (replaced ? "pass" : "skipped") : "skipped";
+            verdict = good("✓ ĐÃ THÊM vào hàng đợi ưu tiên (xếp theo " + (astar ? "f = g + h)" : "h)"));
+            break;
+          default:
+            break;
+        }
+        rows = astar ? [inReached, notCheaper] : [inReached];
+      }
+    } else {
+      const stale = { html: "<code>reached[cur_node.state]</code> &lt; <code>cur_node.g</code> ? (nút cũ)", status: "idle" };
+      const isGoal = { html: "<code>cur_node</code> là <b>đích</b> ?", status: "idle" };
+      switch (ev) {
+        case "dequeue":
+          verdict = wait(`Vừa pop nút có ${astar ? "f" : "h"} nhỏ nhất${astar && graph ? " — sắp kiểm tra nút cũ" : " — sắp kiểm tra đích"}…`);
+          break;
+        case "check_stale":
+          stale.status = "pass";
+          verdict = wait("Không phải nút cũ → kiểm tra đích");
+          break;
+        case "skip_stale":
+          stale.status = "fail";
+          isGoal.status = "skipped";
+          verdict = bad("✗ NÚT CŨ → bỏ qua (continue)", step.collision_id);
+          break;
+        case "check_late":
+          stale.status = "pass";
+          isGoal.status = "pass";
+          verdict = wait("Chưa phải đích → mở rộng nút này");
+          break;
+        case "goal_late":
+          stale.status = "pass";
+          isGoal.status = "hit";
+          verdict = good("cur_node LÀ ĐÍCH — tìm thấy lời giải!");
+          break;
+        case "failure":
+          verdict = wait("Frontier rỗng → return failure");
+          break;
+        default:
+          break;
+      }
+      rows = astar && graph ? [stale, isGoal] : [isGoal];
+    }
+    applyCheckRows(rows);
+    renderVerdict(verdict, true);
+  }
+
+  function renderChecklistRbfs(step, cfg) {
+    const graph = cfg.graph_search;
+    const ev = step.event_type;
+    const wait = (text) => ({ cls: "verdict-wait", text });
+    const good = (text) => ({ cls: "verdict-good", text });
+    const bad = (text, soi) => ({ cls: "verdict-bad", text, soi });
+    let rows = [];
+    let verdict = null;
+    const f = (step.rbfs_frames || []).slice(-1)[0];
+    const limits = f ? `best.f ${"≤"} f_limit = ${f.f_limit}` : "";
+
+    if (["dequeue", "check_late", "goal_late"].includes(ev) || (ev === "dead_end" && step.code_tag === "check_empty")) {
+      const goalRow = { html: "<code>node</code> là <b>đích</b> ?", status: "idle" };
+      if (ev === "check_late") goalRow.status = "pass";
+      if (ev === "goal_late") goalRow.status = "hit";
+      rows = [goalRow];
+      verdict =
+        ev === "dequeue" ? wait("Vừa gọi rbfs(node, f_limit) — sắp kiểm tra đích…")
+        : ev === "check_late" ? wait("Chưa phải đích → sinh các nút con")
+        : ev === "goal_late" ? good("node LÀ ĐÍCH — tìm thấy lời giải!")
+        : bad("✗ không có nút con nào → return failure, ∞");
+    } else if (["init_succ", "gen_child", "check_pass", "skip_cycle", "add_succ"].includes(ev)) {
+      if (!graph) {
+        verdict = wait("Không kiểm tra chu trình: nút con nào cũng được thêm vào successors");
+      } else {
+        const row = { html: "<code>child.state</code> đã nằm trên đường đi hiện tại ?", status: "idle" };
+        if (ev === "check_pass" || ev === "add_succ") row.status = "pass";
+        if (ev === "skip_cycle") row.status = "fail";
+        rows = [row];
+        verdict =
+          ev === "skip_cycle" ? bad("✗ BỎ QUA nút con (trùng nút trên đường đi)", step.collision_id)
+          : ev === "add_succ" ? good("✓ ĐÃ THÊM vào successors")
+          : wait("Sinh nút con — kiểm tra có tạo chu trình không…");
+      }
+    } else {
+      const inf = { html: "<code>best.f</code> = ∞ ? (mọi nhánh con đều bế tắc)", status: "idle" };
+      const over = { html: "<code>best.f</code> &gt; <code>f_limit</code> ?", status: "idle" };
+      switch (ev) {
+        case "set_f":
+          verdict = wait("Đặt f = max(g + h, node.f) cho từng successor");
+          break;
+        case "pick_best":
+          verdict = wait("Chọn successor có f nhỏ nhất — sắp so với f_limit");
+          break;
+        case "dead_end":
+          inf.status = "fail";
+          verdict = bad("✗ best.f = ∞ → return failure, ∞", step.candidate_id);
+          break;
+        case "backup":
+          inf.status = "pass";
+          over.status = "fail";
+          verdict = bad("✗ best.f > f_limit → QUAY LUI (return failure, best.f)", step.candidate_id);
+          break;
+        case "limit_ok":
+          inf.status = "pass";
+          over.status = "pass";
+          verdict = wait(limits ? `${limits} → còn đi tiếp xuống best` : "Còn đi tiếp xuống best");
+          break;
+        case "get_alt":
+          inf.status = "pass";
+          over.status = "pass";
+          verdict = wait("alternative = f tốt nhì → giới hạn truyền xuống = min(f_limit, alternative)");
+          break;
+        case "update_f":
+          verdict = wait("Lời gọi con thất bại: best.f được cập nhật bằng giá trị nó trả về");
+          break;
+        case "got_failure":
+          verdict = wait("result là failure → lặp lại, chọn lại best");
+          break;
+        case "unwind":
+          verdict = good("Lời gọi con trả về lời giải → chuyển lên trên");
+          break;
+        case "failure":
+          verdict = bad("Khung gốc trả về failure");
+          break;
+        default:
+          break;
+      }
+      rows = [inf, over];
+    }
+    applyCheckRows(rows);
+    renderVerdict(verdict, true);
+  }
+
   function renderChecklist(step, cfg, algorithm) {
+    if (isBF(algorithm)) {
+      renderChecklistBF(step, cfg, algorithm);
+      return;
+    }
+    if (isRbfs(algorithm)) {
+      renderChecklistRbfs(step, cfg);
+      return;
+    }
     if (isRec(algorithm)) {
       renderChecklistRec(step, cfg);
+      return;
+    }
+    if (isIt(algorithm)) {
+      renderChecklistIt(step, cfg);
       return;
     }
     const ucs = isUcs(algorithm);
@@ -1871,11 +2456,14 @@
     renderVerdict(verdict, ucs);
   }
 
-  const nodeBadge = (node, ucs) => `#${node.id} · ${ucs ? `g=${node.path_cost}` : `d=${node.depth}`}`;
+  const nodeBadge = (node, ucs, algorithm = "") =>
+    isInf(algorithm)
+      ? `#${node.id} · ${infoLabel(node, algorithm)}`
+      : `#${node.id} · ${ucs ? `g=${node.path_cost}` : `d=${node.depth}`}`;
 
   function renderCostLegend(trace) {
     const costs = trace && trace.move_costs ? trace.move_costs : null;
-    const show = Boolean(costs) && Object.keys(costs).length > 0 && isUcs(trace.algorithm);
+    const show = Boolean(costs) && Object.keys(costs).length > 0 && (isUcs(trace.algorithm) || isInf(trace.algorithm));
     els.costLegend.classList.toggle("hidden", !show);
     if (!show) return;
     const groups = new Map();
@@ -1896,13 +2484,13 @@
     if (isRootPhase) curNode = nodes[0];
     const candNode = step.candidate_id !== null ? nodes[step.candidate_id] : null;
     const childShown = Boolean(candNode) && CHILD_EVENTS.has(ev);
-    const isDup = ev === "skip_explored" || ev === "skip_frontier" || ev === "not_better" || ev === "skip_cycle";
-    const ucs = isUcs(trace.algorithm);
+    const isDup = ["skip_explored", "skip_frontier", "not_better", "skip_cycle", "skip_seen", "skip_reached"].includes(ev);
+    const ucs = isUcs(trace.algorithm) || isInf(trace.algorithm);
     const isGoalChild = ev === "goal_early";
     const isGoalCur = ev === "goal_late" || ev === "goal_init";
 
     els.curLabel.textContent = isRootPhase ? "root" : "cur_node";
-    els.curNodeBadge.textContent = curNode ? nodeBadge(curNode, ucs) : "—";
+    els.curNodeBadge.textContent = curNode ? nodeBadge(curNode, ucs, trace.algorithm) : "—";
     renderState(els.curBoardContainer, curNode ? curNode.state : null, {
       emptyText: "—",
       targetBoard: trace.target_board,
@@ -1912,7 +2500,7 @@
     });
 
     if (childShown) {
-      els.candNodeBadge.textContent = nodeBadge(candNode, ucs);
+      els.candNodeBadge.textContent = nodeBadge(candNode, ucs, trace.algorithm);
       els.candNodeBadge.className = `mono-pill ${isDup ? "pill-rose" : isGoalChild ? "pill-emerald" : "pill-indigo"}`;
       els.moveArrowBadge.textContent = MOVE_ARROWS[candNode.action] || "→";
       els.moveArrowBadge.className = `move-arrow-badge ${isDup ? "collision" : isGoalChild ? "goal" : "active"}`;
@@ -1941,8 +2529,12 @@
     if (ev === "gen_child") els.candBoardContainer.classList.add("fx-drop");
     if (isDup) els.candBoardContainer.classList.add("fx-dup");
 
+    els.movesLabel.textContent = isIt(trace.algorithm)
+      ? "for move in reversed(actions(cur_node))"
+      : "for move in actions(cur_node)";
     els.movesRow.innerHTML = "";
-    const moves = curNode && !isRootPhase && ev !== "skip_stale" ? curNode.actions || [] : [];
+    let moves = curNode && !isRootPhase && ev !== "skip_stale" ? curNode.actions || [] : [];
+    if (isIt(trace.algorithm)) moves = moves.slice().reverse();
     if (!moves.length) {
       const none = document.createElement("span");
       none.className = "meta-muted";
@@ -1974,8 +2566,10 @@
     if (!trace || trace.compare || !step || !els.depthCard.open) return;
     const idx = step.index;
     const nodes = trace.nodes;
-    const rec = isRec(trace.algorithm);
+    const rec = isLimited(trace.algorithm);
+    const stack = isRec(trace.algorithm) || isRbfs(trace.algorithm);
     const cost = isUcs(trace.algorithm);
+    const inf = isInf(trace.algorithm);
     const isDupNow = (n) => n.is_duplicate && idx >= (n.resolved_step ?? n.created_step);
 
     const levels = new Map();
@@ -2001,7 +2595,7 @@
       if (rec && !frontierSet.has(id) && isCutoffAt(trace, id, idx)) {
         return { cls: "card-stale", tag: { text: "CUTOFF", cls: "pill-orange" } };
       }
-      if (frontierSet.has(id)) return { cls: "card-front", tag: { text: rec ? "TRÊN NGĂN XẾP" : "ĐANG CHỜ", cls: "pill-amber" } };
+      if (frontierSet.has(id)) return { cls: "card-front", tag: { text: stack ? "TRÊN NGĂN XẾP" : "ĐANG CHỜ", cls: "pill-amber" } };
       if (exploredSet.has(id)) return { tag: { text: "XONG", cls: "pill-sky" } };
       return {};
     };
@@ -2016,7 +2610,10 @@
       head.innerHTML = `<strong>Tầng ${depth}</strong><span>${ids.length} nút${dupCount ? ` · ${dupCount} bị cắt` : ""}</span>`;
       const strip = document.createElement("div");
       strip.className = "queue-strip depth-strip";
-      renderCardStrip(strip, ids, nodes, { head: 6, tail: 4, cost, optsFor, emptyText: "—" });
+      renderCardStrip(strip, ids, nodes, {
+        head: 6, tail: 4, cost, optsFor, emptyText: "—",
+        labelFor: inf ? (i) => infoLabel(nodes[ids[i]], trace.algorithm, isRbfs(trace.algorithm) ? step : null) : null,
+      });
       row.append(head, strip);
       box.appendChild(row);
     }
@@ -2045,6 +2642,9 @@
       els.frontierList.appendChild(makePlaceholder(`${ALGO_LABELS[state.algorithm].container} đang rỗng.`));
       els.exploredList.innerHTML = "";
       els.exploredList.appendChild(makePlaceholder("Chưa có trạng thái nào được mở rộng xong."));
+      els.seenBlock.classList.add("hidden");
+      els.rbfsBlock.classList.add("hidden");
+      els.movesLabel.textContent = "for move in actions(cur_node)";
       els.frontierCountBadge.textContent = "0";
       els.exploredCountBadge.textContent = "0";
       els.stepSlider.max = "0";
@@ -2101,20 +2701,35 @@
     renderGoal(trace);
     renderWork(step, trace);
 
-    els.modeSummaryTag.textContent = isRec(algorithm)
-      ? `Đệ quy · ${algorithm === "dls" ? `l = ${trace.depth_limit}` : "l tăng dần"} · ${trace.config.graph_search ? "có is_cycle" : "không is_cycle"}`
+    const limitText = algorithm === "dls" || algorithm === "dls_it" ? `l = ${trace.depth_limit}` : "l tăng dần";
+    const hLabel = trace.heuristic ? ` · h: ${trace.heuristic.label}` : "";
+    els.modeSummaryTag.textContent = isBF(algorithm)
+      ? `${trace.config.graph_search ? "Có reached" : "Tree Search"} · Late Goal · ưu tiên theo ${algorithm === "greedy" ? "h" : "f = g + h"}${hLabel}`
+      : isRbfs(algorithm)
+      ? `Đệ quy · ${trace.config.graph_search ? "có kiểm tra chu trình" : "không kiểm tra chu trình"} · f_limit${hLabel}`
+      : isRec(algorithm)
+      ? `Đệ quy · ${limitText} · ${trace.config.graph_search ? "có is_cycle" : "không is_cycle"}`
+      : isIt(algorithm)
+      ? `Không đệ quy · ${limitText} · ${trace.config.graph_search ? "có explored + seen" : "Tree Search"}`
       : isUcs(algorithm)
       ? "Graph · Late Goal · ưu tiên theo g"
       : `${trace.config.graph_search ? "Graph" : "Tree"} · ${trace.config.early_goal_test ? "Early Goal" : "Late Goal"}`;
-    els.legendCutoff.classList.toggle("hidden", !isRec(algorithm));
-    els.legendStale.classList.toggle("hidden", !isUcs(algorithm));
-    els.legendCost.classList.toggle("hidden", !isUcs(algorithm));
+    els.legendCutoff.classList.toggle("hidden", !isLimited(algorithm));
+    els.legendStale.classList.toggle("hidden", !isUcs(algorithm) && algorithm !== "astar");
+    els.legendCost.classList.toggle("hidden", !isUcs(algorithm) && !isInf(algorithm));
+    els.legendCost.innerHTML = isUcs(algorithm)
+      ? "<b>g</b> = chi phí từ gốc"
+      : algorithm === "greedy"
+      ? "<b>h</b> = ước lượng còn lại"
+      : "<b>g</b> + <b>h</b> = <b>f</b>";
     renderCodePanel(trace.source_lines, step.line, step.event_type, step.vars, step.message);
 
     els.frontierCountBadge.textContent = String(step.frontier_ids.length);
     els.exploredCountBadge.textContent = String(step.explored_ids.length);
     renderFrontierStrip(step, nodes, algorithm);
     renderExploredStrip(step, nodes, trace.config, algorithm);
+    renderSeenStrip(step, nodes, trace.config, algorithm);
+    renderRbfsPanel(step, nodes, algorithm);
 
     const m = step.metrics;
     els.kpiExpanded.textContent = String(m.expanded);
@@ -2137,6 +2752,72 @@
     renderPinnedNode();
     renderPredictPrompt();
     if (window.SearchDebugger) window.SearchDebugger.afterRender();
+  }
+
+  function showIterativeAlert(data, algoName, payload) {
+    const sm = data.summary;
+    const graph = data.config.graph_search;
+    const mode = graph
+      ? "Đang bật explored + seen (bản tối ưu)."
+      : "Đang tắt explored + seen (Tree Search, chưa tối ưu): mọi nút con đều được push.";
+    if (data.status === "cutoff") {
+      showAlert(
+        "warn",
+        `DLS lặp trả về CUTOFF với giới hạn l = ${data.depth_limit}.`,
+        "Frontier đã rỗng nhưng có nút bị cắt vì chạm giới hạn mà chưa thấy đích, nên chưa thể kết luận là vô nghiệm. Hãy tăng giới hạn l (trong Tùy chọn) hoặc dùng IDS lặp."
+      );
+    } else if (data.status === "failure") {
+      showAlert("", `${algoName} trả về FAILURE: duyệt hết mà không nút nào bị cắt.`, data.solvability.explanation);
+    } else if (data.status === "limit_reached") {
+      showAlert(
+        "warn",
+        `${algoName} đã dừng ở giới hạn an toàn ${payload.max_nodes} nút mở rộng (hoặc dữ liệu từng bước quá lớn).`,
+        graph
+          ? "Giảm giới hạn l, hoặc tăng giới hạn an toàn trong Tùy chọn."
+          : "Bạn đang tắt explored + seen: cây phình to vì cứ đi qua lại giữa các trạng thái cũ. Bật lại để so sánh."
+      );
+    } else if (data.status === "solved") {
+      showAlert(
+        graph ? "" : "warn",
+        `${algoName} tìm thấy lời giải ${sm.solution_length} bước${data.iterations ? ` ở vòng giới hạn l = ${data.iterations - 1}` : ""}.`,
+        `Đã sinh ${sm.nodes_generated} nút, mở rộng ${sm.nodes_expanded} lần, ngăn xếp dài nhất ${sm.max_frontier_size}. ${mode}`
+      );
+    }
+  }
+
+  function showInformedAlert(data, algoName, payload) {
+    const sm = data.summary;
+    const graph = data.config.graph_search;
+    const rbfs = Boolean(data.rbfs);
+    const hName = data.heuristic ? ` Heuristic: ${data.heuristic.label}.` : "";
+    const optionOff = rbfs
+      ? "Đang tắt kiểm tra chu trình (đúng mã giả gốc)."
+      : "Đang tắt reached (Tree Search): mọi nút con đều được thêm.";
+    if (data.status === "solved") {
+      const distinct = data.nodes.length;
+      const detail = rbfs
+        ? `Đã sinh ${sm.nodes_generated} lần (${distinct} nút khác nhau, ${sm.nodes_generated - distinct} lần là sinh lại nhánh đã quên), ` +
+          `mở rộng ${sm.nodes_expanded} lần, ngăn xếp sâu nhất ${sm.max_frontier_size}.`
+        : `Đã sinh ${sm.nodes_generated} nút, mở rộng ${sm.nodes_expanded} lần, hàng đợi dài nhất ${sm.max_frontier_size}.`;
+      const note = data.algorithm === "greedy"
+        ? " Greedy chỉ nhìn h nên lời giải có thể KHÔNG tối ưu: thử so sánh với A*."
+        : "";
+      showAlert(
+        graph ? "" : "warn",
+        `${algoName} tìm thấy lời giải ${sm.solution_length} bước, chi phí ${sm.solution_cost}.`,
+        `${detail}${hName}${note}${graph ? "" : " " + optionOff}`
+      );
+    } else if (data.status === "failure") {
+      showAlert("", `${algoName} trả về FAILURE: không còn nhánh nào để thử.`, data.solvability.explanation);
+    } else if (data.status === "limit_reached") {
+      showAlert(
+        "warn",
+        `${algoName} đã dừng ở giới hạn an toàn ${payload.max_nodes} nút mở rộng (hoặc ngăn xếp quá sâu / dữ liệu quá lớn).`,
+        graph
+          ? "Tăng giới hạn an toàn trong Tùy chọn, hoặc thử heuristic mạnh hơn."
+          : `${optionOff} Thuật toán cứ đi qua lại giữa các trạng thái cũ. Bật lại để so sánh.`
+      );
+    }
   }
 
   async function runSearch(forceRun = false) {
@@ -2185,6 +2866,10 @@
 
       if (data.status === "program_error") {
         showAlert("", "Chương trình đã sửa không chạy được", data.error.message);
+      } else if (data.informed) {
+        showInformedAlert(data, algoName, payload);
+      } else if (data.iterative) {
+        showIterativeAlert(data, algoName, payload);
       } else if (data.recursive && data.status === "cutoff") {
         showAlert(
           "warn",
@@ -2258,8 +2943,12 @@
     }
   }
 
-  const ALGO_ORDER = ["bfs", "dfs", "ucs", "ucs_fast", "dls", "ids"];
-  const ALGO_COLORS = { bfs: "#4f46e5", dfs: "#0d9488", ucs: "#ea580c", ucs_fast: "#9333ea", dls: "#0891b2", ids: "#db2777" };
+  const ALGO_ORDER = ["bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it", "greedy", "astar", "rbfs"];
+  const ALGO_COLORS = {
+    bfs: "#4f46e5", dfs: "#0d9488", ucs: "#ea580c", ucs_fast: "#9333ea",
+    dls: "#0891b2", ids: "#db2777", dls_it: "#0369a1", ids_it: "#be185d",
+    greedy: "#b45309", astar: "#15803d", rbfs: "#6d28d9",
+  };
   const CMP_HEAD = 3;
   const CMP_TAIL = 4;
 
@@ -2273,6 +2962,7 @@
       force_run: forceRun,
       depth_limit: Math.max(0, Math.min(30, Math.round(Number(els.depthLimitInput.value)))) || 0,
     };
+    if (els.heuristicSelect.value) payload.heuristic = els.heuristicSelect.value;
     if (state.problem === "vacuum") {
       payload.start_state = state.vacStart;
     } else {
@@ -2367,7 +3057,7 @@
           : `${la < lb ? name(a) : name(b)} cho lời giải ít bước hơn (${Math.min(la, lb)} so với ${Math.max(la, lb)} bước).`
       );
       if (ca === cb) {
-        lines.push(`Cả hai cùng chi phí ${ca}.${[a, b].some((r) => isUcs(r.algorithm)) ? " UCS luôn tìm được lời giải có chi phí thấp nhất." : ""}`);
+        lines.push(`Cả hai cùng chi phí ${ca}.${[a, b].some((r) => isUcs(r.algorithm)) ? " UCS luôn tìm được lời giải có chi phí thấp nhất." : ""}${[a, b].some((r) => r.algorithm === "astar" || r.algorithm === "rbfs") ? " A* và RBFS cũng tối ưu khi heuristic chấp nhận được." : ""}`);
       } else {
         const cheaper = ca < cb ? a : b;
         const fewer = la < lb ? a : lb < la ? b : null;
@@ -2750,7 +3440,13 @@
     document.querySelector(".app-shell").classList.toggle("compare-on", on);
     document.body.classList.toggle("compare-on", on);
     if (on) {
-      state.compare.algos = isUcs(state.algorithm) ? ["bfs", state.algorithm] : ["bfs", "dfs"];
+      state.compare.algos = isUcs(state.algorithm)
+        ? ["bfs", state.algorithm]
+        : state.algorithm === "greedy" || state.algorithm === "astar"
+        ? ["greedy", "astar"]
+        : isRbfs(state.algorithm)
+        ? ["astar", "rbfs"]
+        : ["bfs", "dfs"];
       syncComparePickers();
       setPredictMode(false);
     }
@@ -2773,10 +3469,11 @@
     const steps = state.trace.steps;
     const cur = steps[idx];
     const nxt = steps[idx + 1];
-    if (!nxt || isRec(state.trace.algorithm)) return null;
+    if (!nxt || isLimited(state.trace.algorithm) || isRbfs(state.trace.algorithm)) return null;
     if (nxt.event_type === "dequeue" && cur.frontier_ids.length > 1) {
       return { type: "pop", stepIdx: idx, answerId: nxt.cur_id, answered: false };
     }
+    if (isBF(state.trace.algorithm)) return null;
     if (cur.event_type === "gen_child" && ["skip_explored", "skip_frontier", "check_pass", "dup_frontier"].includes(nxt.event_type)) {
       return {
         type: "dup",
@@ -2821,6 +3518,10 @@
           ? "DFS lấy nút ở ĐỈNH ngăn xếp (vào gần đây nhất → ra trước, LIFO)."
           : isUcs(algo)
           ? "UCS lấy nút có chi phí g NHỎ NHẤT trong frontier (hòa thì nút vào hàng trước)."
+          : algo === "greedy"
+          ? "Greedy lấy nút có h NHỎ NHẤT (gần đích nhất theo ước lượng; hòa thì nút vào hàng trước)."
+          : algo === "astar"
+          ? "A* lấy nút có f = g + h NHỎ NHẤT (đã đi + còn phải đi theo ước lượng; hòa thì nút vào hàng trước)."
           : "BFS lấy nút ở ĐẦU hàng đợi (vào sớm nhất → ra trước, FIFO).";
       return q.skipped
         ? `Đáp án: #${q.answerId}. ${rule}`
@@ -3009,6 +3710,34 @@
     }
   }
 
+  const BF_NOTES = {
+    greedy:
+      "Greedy best-first: hàng đợi ưu tiên theo <b>f = h</b> (chỉ nhìn còn bao xa). Nhanh nhưng <b>không đảm bảo tối ưu</b> vì bỏ qua chi phí đã đi. <b>reached</b> là tập trạng thái đã từng được sinh. Kiểm tra đích khi pop (Late Goal).",
+    astar:
+      "A*: hàng đợi ưu tiên theo <b>f = g + h</b>. Tối ưu khi h chấp nhận được. <b>reached</b> ghi g nhỏ nhất của mỗi trạng thái; nút cũ (g lớn hơn reached) được giữ lại trong hàng đợi và bị <b>bỏ qua khi pop</b>. Kiểm tra đích khi pop (Late Goal).",
+  };
+  const algorithm_note = (algorithm) => BF_NOTES[algorithm];
+
+  function populateHeuristics() {
+    const list = state.heuristics[state.problem] || [];
+    const sel = els.heuristicSelect;
+    const previous = sel.value;
+    const signature = list.map((h) => h.id).join("|");
+    if (sel.dataset.signature !== signature) {
+      sel.innerHTML = "";
+      for (const h of list) {
+        const opt = document.createElement("option");
+        opt.value = h.id;
+        opt.textContent = h.label;
+        sel.appendChild(opt);
+      }
+      sel.dataset.signature = signature;
+      if (list.some((h) => h.id === previous)) sel.value = previous;
+    }
+    const chosen = list.find((h) => h.id === sel.value) || list[0];
+    els.heuristicHint.textContent = chosen ? chosen.description : "";
+  }
+
   function updateAlgoLabels() {
     const labels = ALGO_LABELS[state.algorithm];
     els.codeTitle.textContent = `Mã giả ${labels.name}`;
@@ -3020,26 +3749,63 @@
     });
     const ucs = isUcs(state.algorithm);
     const rec = isRec(state.algorithm);
+    const it = isIt(state.algorithm);
+    const bf = isBF(state.algorithm);
+    const rbfs = isRbfs(state.algorithm);
+    const inf = bf || rbfs;
+    const limited = rec || it;
     els.graphSearchToggle.disabled = ucs;
     els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs);
-    els.earlyGoalToggle.disabled = ucs || rec;
-    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || rec);
+    els.earlyGoalToggle.disabled = ucs || limited || inf;
+    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf);
     els.ucsOptionNote.classList.toggle("hidden", !ucs);
-    els.recOptionNote.classList.toggle("hidden", !rec);
-    els.depthLimitBlock.classList.toggle("hidden", state.algorithm !== "dls");
-    els.graphSearchLabel.textContent = rec ? "Kiểm tra chu trình (is_cycle)" : "Graph Search";
-    els.graphSearchHint.textContent = rec
+    els.recOptionNote.classList.toggle("hidden", !limited);
+    els.infOptionNote.classList.toggle("hidden", !inf);
+    els.heuristicBlock.classList.toggle("hidden", !inf);
+    if (inf) {
+      els.infOptionNote.innerHTML = rbfs
+        ? "RBFS là best-first <b>đệ quy</b>: chỉ giữ MỘT đường đi trong bộ nhớ. Khi f của nhánh đang đi vượt <b>alternative</b> (nhánh anh em tốt nhì) nó <b>quay lui</b>, quên nhánh nhưng ghi nhớ f tốt nhất của nhánh đó, và có thể phải sinh lại nó sau. Kiểm tra đích khi gọi (Late Goal)."
+        : algorithm_note(state.algorithm);
+    }
+    populateHeuristics();
+    if (limited) {
+      els.recOptionNote.innerHTML = it
+        ? "DLS lặp và IDS lặp <b>không đệ quy</b>: một vòng <code>while frontier</code> với ba mảng <b>frontier</b> (ngăn xếp), <b>seen</b> (trạng thái đang chờ trong frontier → tầng) và <b>explored</b> (trạng thái đã xét xong → tầng). Ô bên dưới bật explored + seen (bản tối ưu); tắt đi là Tree Search, mọi nút con đều được push (chưa tối ưu)."
+        : "DLS và IDS là thuật toán <b>đệ quy</b>: không có frontier, <b>ngăn xếp lời gọi</b> thay thế nó. Ô bên dưới bật <b>kiểm tra chu trình</b> (bản tối ưu); tắt đi là đúng mã giả gốc (bản chưa tối ưu).";
+    }
+    els.depthLimitBlock.classList.toggle("hidden", state.algorithm !== "dls" && state.algorithm !== "dls_it");
+    els.graphSearchLabel.textContent = it
+      ? "Dùng explored + seen"
+      : bf
+      ? "Dùng reached"
+      : rbfs
+      ? "Kiểm tra chu trình trên đường đi"
+      : rec
+      ? "Kiểm tra chu trình (is_cycle)"
+      : "Graph Search";
+    els.graphSearchHint.textContent = bf
+      ? "Bỏ qua nút con có trạng thái đã có trong reached (A* vẫn nhận lại đường rẻ hơn). Tắt đi là Tree Search: Greedy lặp vô tận trên các trạng thái cũ."
+      : rbfs
+      ? "Bỏ qua nút con trùng một trạng thái đang nằm trên đường đi hiện tại. Tắt đi là đúng mã giả gốc (chưa tối ưu)."
+      : it
+      ? "Không push child đã có trong explored hoặc seen ở tầng ≤ (đường ngắn hơn thì nhận lại). Tắt đi là Tree Search (chưa tối ưu)."
+      : rec
       ? "Bỏ qua nút con trùng một tổ tiên trên đường đi hiện tại. Tắt đi là đúng mã giả gốc (chưa tối ưu)."
       : "Bỏ qua trạng thái đã gặp. Tắt đi để thấy cây phình to (Tree Search).";
-    els.exploredKind.textContent = rec ? labels.explored : "đã mở rộng xong";
-    document.getElementById("legendFrontier").textContent = rec ? "Trên ngăn xếp lời gọi" : "Trong frontier";
-    document.getElementById("legendExplored").textContent = rec ? "Đã trả về xong" : "Đã duyệt";
-    els.kpiMaxFrontierLabel.textContent = rec ? labels.frontierTitle : "Hàng đợi dài nhất";
+    els.exploredKind.textContent = labels.explored || "đã mở rộng xong";
+    document.getElementById("legendFrontier").textContent = rec || rbfs ? "Trên ngăn xếp lời gọi" : it ? "Trên ngăn xếp" : bf ? "Trong hàng đợi ưu tiên" : "Trong frontier";
+    document.getElementById("legendExplored").textContent = rbfs ? "Đã quay lui (bị quên)" : rec ? "Đã trả về xong" : it || bf ? "Đã mở rộng" : "Đã duyệt";
+    els.kpiMaxFrontierLabel.textContent = limited || rbfs ? labels.frontierTitle : "Hàng đợi dài nhất";
+    els.seenTitle.textContent = bf ? "reached" : "seen";
+    els.seenKind.textContent = bf
+      ? state.algorithm === "astar" ? "trạng thái → g nhỏ nhất đã thấy" : "các trạng thái đã từng được sinh"
+      : "trạng thái đang chờ trong frontier → tầng";
     if (window.SearchWhatIf) window.SearchWhatIf.reset();
   }
 
   async function setProblem(problem, { run = true } = {}) {
     state.problem = problem;
+    populateHeuristics();
     els.problemSelector.querySelectorAll(".seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.problem === problem);
     });
@@ -3318,6 +4084,10 @@
       if (window.SearchWhatIf) window.SearchWhatIf.reset();
       runSearch(false);
     });
+    els.heuristicSelect.addEventListener("change", () => {
+      populateHeuristics();
+      if (isInf(state.algorithm) || (state.compare.enabled && state.compare.algos.some(isInf))) runSearch(false);
+    });
     els.earlyGoalToggle.addEventListener("change", () => {
       if (window.SearchWhatIf) window.SearchWhatIf.reset();
       runSearch(false);
@@ -3536,6 +4306,7 @@
     try {
       const data = await apiJson("/api/presets");
       state.presets = data.presets || [];
+      state.heuristics = data.heuristics || {};
       state.vacuumRooms = data.vacuum_rooms || state.vacuumRooms;
       populateComparePickers();
       syncVacuumControls();

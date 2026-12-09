@@ -12,12 +12,17 @@ from typing import Any
 from .engine import Engine
 from .models import (
     ALGORITHMS,
+    BEST_FIRST_ALGORITHMS,
     DEFAULT_DEPTH_LIMIT,
     MAX_DEPTH_LIMIT,
+    ITERATIVE_ALGORITHMS,
     RECURSIVE_ALGORITHMS,
     UCS_ALGORITHMS,
     Domain,
 )
+from .informed import informed_trace
+from .iterative import iterative_trace
+from .rbfs import rbfs_trace
 from .program import apply_edits, build_program, render_lines
 from .recorder import build_result
 from .recursive import recursive_trace
@@ -32,6 +37,7 @@ def search_trace(
     max_nodes: int = 300,
     edits: Any = None,
     depth_limit: int = DEFAULT_DEPTH_LIMIT,
+    heuristic: str | None = None,
 ) -> dict[str, Any]:
     """Chạy thuật toán có ghi vết trên ``domain`` và trả về toàn bộ vết từng dòng mã giả.
 
@@ -43,18 +49,29 @@ def search_trace(
         max_nodes: Số nút mở rộng tối đa trước khi dừng an toàn.
         edits: Chỉnh sửa mã giả ``{"disabled": [tag], "order": {khối: [tag]}}`` (xem ``program.py``).
         depth_limit: Giới hạn độ sâu của ``"dls"`` (``"ids"`` tự tăng dần nên không dùng).
+        heuristic: Tên heuristic của ``"greedy"`` / ``"astar"`` / ``"rbfs"`` (None là heuristic mặc định của bài toán).
 
     ``"dls"`` và ``"ids"`` là thuật toán đệ quy (xem ``recursive.py``): ``graph_search`` là kiểm tra chu trình trên
-    đường đi hiện tại, ``early_goal_test`` và ``edits`` không áp dụng.
+    đường đi hiện tại, ``early_goal_test`` và ``edits`` không áp dụng. ``"dls_it"`` và ``"ids_it"`` là bản không đệ
+    quy dùng frontier / explored / seen (xem ``iterative.py``): ``graph_search`` bật explored + seen, tắt là Tree Search.
+    ``"greedy"`` và ``"astar"`` là best-first search (xem ``informed.py``): ``graph_search`` bật ``reached``, tắt là Tree
+    Search. ``"rbfs"`` là đệ quy (xem ``rbfs.py``): ``graph_search`` bật kiểm tra chu trình trên đường đi hiện tại.
     """
     if algorithm not in ALGORITHMS:
         raise ValueError(f"Thuật toán phải thuộc {ALGORITHMS}, nhận được: {algorithm!r}")
     if not (1 <= max_nodes <= 3000):
         raise ValueError("max_nodes phải nằm trong khoảng [1, 3000].")
-    if algorithm in RECURSIVE_ALGORITHMS:
+    if algorithm in BEST_FIRST_ALGORITHMS:
+        return informed_trace(
+            domain, algorithm=algorithm, graph_search=graph_search, max_nodes=max_nodes, heuristic=heuristic
+        )
+    if algorithm == "rbfs":
+        return rbfs_trace(domain, graph_search=graph_search, max_nodes=max_nodes, heuristic=heuristic)
+    if algorithm in RECURSIVE_ALGORITHMS or algorithm in ITERATIVE_ALGORITHMS:
         if not (0 <= depth_limit <= MAX_DEPTH_LIMIT):
             raise ValueError(f"depth_limit phải nằm trong khoảng [0, {MAX_DEPTH_LIMIT}].")
-        return recursive_trace(
+        run = recursive_trace if algorithm in RECURSIVE_ALGORITHMS else iterative_trace
+        return run(
             domain, algorithm=algorithm, graph_search=graph_search, depth_limit=depth_limit, max_nodes=max_nodes
         )
     if algorithm in UCS_ALGORITHMS:

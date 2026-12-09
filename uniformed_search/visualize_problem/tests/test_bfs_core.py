@@ -287,7 +287,7 @@ class TestDFS(unittest.TestCase):
 
     def test_invalid_algorithm_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            search_trace(make_vacuum_domain((0, True, True)), algorithm="astar")
+            search_trace(make_vacuum_domain((0, True, True)), algorithm="idastar")
 
 
 class TestVacuumWorld(unittest.TestCase):
@@ -469,7 +469,7 @@ class TestHTTPServerIntegration(unittest.TestCase):
     def test_unknown_problem_algorithm_or_vacuum_state_return_400(self) -> None:
         bad_payloads = [
             {"problem": "chess", "start_board": [[1, 2], [3, 0]]},
-            {"algorithm": "astar", "start_board": [[1, 2], [3, 0]]},
+            {"algorithm": "idastar", "start_board": [[1, 2], [3, 0]]},
             {"problem": "vacuum", "start_state": {"robot": 5, "dirt": [True, True]}},
             {"problem": "vacuum"},
         ]

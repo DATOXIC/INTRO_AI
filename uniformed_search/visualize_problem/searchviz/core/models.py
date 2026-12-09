@@ -11,9 +11,12 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 Move = str
-ALGORITHMS = ("bfs", "dfs", "ucs", "ucs_fast", "dls", "ids")
+ALGORITHMS = ("bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it", "greedy", "astar", "rbfs")
 UCS_ALGORITHMS = ("ucs", "ucs_fast")
 RECURSIVE_ALGORITHMS = ("dls", "ids")
+ITERATIVE_ALGORITHMS = ("dls_it", "ids_it")
+BEST_FIRST_ALGORITHMS = ("greedy", "astar")
+INFORMED_ALGORITHMS = ("greedy", "astar", "rbfs")
 CUTOFF = "cutoff"
 DEFAULT_DEPTH_LIMIT = 3
 MAX_DEPTH_LIMIT = 30
@@ -88,3 +91,6 @@ class Domain:
     result_fields: dict[str, Any]
     step_cost: Callable[[Any, Move], int] = unit_cost
     move_costs: dict[str, int] = field(default_factory=dict)
+    heuristics: dict[str, Callable[[Any], int]] = field(default_factory=dict)
+    heuristic_info: dict[str, dict[str, Any]] = field(default_factory=dict)
+    default_heuristic: str = ""
