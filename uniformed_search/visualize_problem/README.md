@@ -2,7 +2,7 @@
 
 Trực quan hóa các thuật toán tìm kiếm cổ điển (môn Introduction to AI).
 Hiện có:
-- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, và bản **lặp** dùng frontier / explored / seen), và ba thuật toán **có thông tin**: **Greedy BFS**, **A\*** và **RBFS** (xem các mục dưới).
+- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, và bản **lặp** dùng frontier / explored / seen), ba thuật toán **có thông tin**: **Greedy BFS**, **A\*** và **RBFS**, và hai thuật toán **Local Search**: **Hill-Climbing** và **Simulated Annealing**.
 - **Bài toán:** n-Puzzle (2×2, 3×3, 4×4) và Vacuum Robot với 2–6 phòng.
 - **Chi phí hành động** (UCS và A\* / RBFS dùng để chọn nút; BFS/DFS vẫn báo chi phí lời giải): n-Puzzle Lên/Xuống = 1, Trái/Phải = 2; Vacuum di chuyển = 2, hút bụi = 1.
 - Chế độ **so sánh** hai thuật toán bất kỳ trên cùng bài toán và chế độ **dự đoán**.

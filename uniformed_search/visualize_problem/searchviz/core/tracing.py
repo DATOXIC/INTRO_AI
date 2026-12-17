@@ -14,14 +14,19 @@ from .models import (
     ALGORITHMS,
     BEST_FIRST_ALGORITHMS,
     DEFAULT_DEPTH_LIMIT,
+    DEFAULT_SA_ALPHA,
+    DEFAULT_SA_SEED,
+    DEFAULT_SA_T0,
     MAX_DEPTH_LIMIT,
     ITERATIVE_ALGORITHMS,
+    LOCAL_SEARCH_ALGORITHMS,
     RECURSIVE_ALGORITHMS,
     UCS_ALGORITHMS,
     Domain,
 )
 from .informed import informed_trace
 from .iterative import iterative_trace
+from .local_search import local_search_trace
 from .rbfs import rbfs_trace
 from .program import apply_edits, build_program, render_lines
 from .recorder import build_result
@@ -38,6 +43,9 @@ def search_trace(
     edits: Any = None,
     depth_limit: int = DEFAULT_DEPTH_LIMIT,
     heuristic: str | None = None,
+    sa_t0: float = DEFAULT_SA_T0,
+    sa_alpha: float = DEFAULT_SA_ALPHA,
+    sa_seed: int = DEFAULT_SA_SEED,
 ) -> dict[str, Any]:
     """Chạy thuật toán có ghi vết trên ``domain`` và trả về toàn bộ vết từng dòng mã giả.
 
@@ -61,6 +69,16 @@ def search_trace(
         raise ValueError(f"Thuật toán phải thuộc {ALGORITHMS}, nhận được: {algorithm!r}")
     if not (1 <= max_nodes <= 3000):
         raise ValueError("max_nodes phải nằm trong khoảng [1, 3000].")
+    if algorithm in LOCAL_SEARCH_ALGORITHMS:
+        return local_search_trace(
+            domain,
+            algorithm=algorithm,
+            max_nodes=max_nodes,
+            heuristic=heuristic,
+            sa_t0=sa_t0,
+            sa_alpha=sa_alpha,
+            sa_seed=sa_seed,
+        )
     if algorithm in BEST_FIRST_ALGORITHMS:
         return informed_trace(
             domain, algorithm=algorithm, graph_search=graph_search, max_nodes=max_nodes, heuristic=heuristic

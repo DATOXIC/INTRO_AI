@@ -13,6 +13,8 @@
   const STATUS_TEXT = {
     solved: "Tìm thấy lời giải",
     failure: "Không tìm thấy (frontier cạn)",
+    local_max: "Dừng ở cực trị / plateau",
+    cooled: "Đã nguội (chưa tới đích)",
     limit_reached: "Chạm giới hạn, chưa dừng",
     cutoff: "Cutoff (chạm giới hạn độ sâu)",
     program_error: "Lỗi chương trình",

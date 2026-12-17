@@ -10,7 +10,14 @@ from typing import Any
 
 from .informed import best_first_lines
 from .iterative import iterative_lines
-from .models import BEST_FIRST_ALGORITHMS, ITERATIVE_ALGORITHMS, RECURSIVE_ALGORITHMS, UCS_ALGORITHMS
+from .local_search import local_search_lines
+from .models import (
+    BEST_FIRST_ALGORITHMS,
+    ITERATIVE_ALGORITHMS,
+    LOCAL_SEARCH_ALGORITHMS,
+    RECURSIVE_ALGORITHMS,
+    UCS_ALGORITHMS,
+)
 from .program import apply_edits, build_program, render_lines
 from .rbfs import rbfs_lines
 from .recursive import recursive_lines
@@ -23,6 +30,8 @@ def get_source_lines(
     edits: Any = None,
 ) -> list[dict[str, Any]]:
     """Các dòng mã giả có đánh số, khớp với tùy chọn đang chọn (và chỉnh sửa nếu có)."""
+    if algorithm in LOCAL_SEARCH_ALGORITHMS:
+        return local_search_lines(algorithm)
     if algorithm in BEST_FIRST_ALGORITHMS:
         return best_first_lines(algorithm, graph_search)
     if algorithm == "rbfs":

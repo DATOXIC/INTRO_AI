@@ -1,8 +1,10 @@
-"""Các thuật toán chạy thuần (không ghi vết), bám sát mã giả: BFS, DFS, UCS, DLS, IDS, Greedy BFS, A*, RBFS."""
+"""Các thuật toán chạy thuần (không ghi vết), bám sát mã giả: BFS, DFS, UCS, DLS, IDS, Greedy BFS, A*, RBFS, Hill-Climbing, Simulated Annealing."""
 
 from __future__ import annotations
 
 import heapq
+import math
+import random
 from itertools import count
 from typing import Any, Callable
 
@@ -308,3 +310,67 @@ def RBFS(puzzle: Problem, heuristic: Heuristic, graph_search: bool = True) -> li
     root = Node(puzzle.start_state)
     found, _ = rbfs(root, heuristic(root.state), float("inf"), {root.state})
     return solution(found) if found is not None else None
+
+
+def Hill_Climbing(puzzle: Problem, heuristic: Heuristic, max_steps: int = 1000) -> list[Any]:
+    """Steepest-ascent Hill-Climbing (Russell & Norvig): tối đa hóa VALUE(s) = -h(s).
+
+    Trả về đường đi từ trạng thái đầu tới trạng thái dừng (có thể là đích hoặc cực trị địa phương / plateau).
+    """
+    current = Node(puzzle.start_state)
+    cur_val = -int(heuristic(current.state))
+
+    for _ in range(max_steps):
+        moves = puzzle.get_moves(current.state)
+        if not moves:
+            break
+        best_neighbor: Node | None = None
+        best_val = 0
+        for move in moves:
+            neighbor = child_node(puzzle, current, move)
+            val = -int(heuristic(neighbor.state))
+            if best_neighbor is None or val > best_val:
+                best_neighbor = neighbor
+                best_val = val
+        if best_neighbor is None or best_val <= cur_val:
+            break
+        current = best_neighbor
+        cur_val = best_val
+    return solution(current)
+
+
+def Simulated_Annealing(
+    puzzle: Problem,
+    heuristic: Heuristic,
+    *,
+    t0: float = 2.0,
+    alpha: float = 0.98,
+    min_temp: float = 1e-6,
+    max_steps: int = 10000,
+    seed: int = 42,
+) -> list[Any]:
+    """Simulated Annealing (Russell & Norvig): chọn ngẫu nhiên 1 láng giềng, chấp nhận bước xấu với xác suất e^(ΔE/T).
+
+    Dùng hàm VALUE(s) = -h(s) và lịch giảm nhiệt T(t) = t0 * alpha**t.
+    """
+    rng = random.Random(seed)
+    current = Node(puzzle.start_state)
+    cur_val = -int(heuristic(current.state))
+
+    for t in range(1, max_steps + 1):
+        if is_goal(puzzle, current.state):
+            break
+        temp = t0 * (alpha ** t)
+        if temp <= min_temp:
+            break
+        moves = puzzle.get_moves(current.state)
+        if not moves:
+            break
+        move = rng.choice(moves)
+        nxt = child_node(puzzle, current, move)
+        nxt_val = -int(heuristic(nxt.state))
+        delta_e = nxt_val - cur_val
+        if delta_e > 0 or rng.random() < math.exp(delta_e / temp):
+            current = nxt
+            cur_val = nxt_val
+    return solution(current)

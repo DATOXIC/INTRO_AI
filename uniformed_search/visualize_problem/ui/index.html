@@ -41,6 +41,8 @@
             <button type="button" class="seg-btn" data-algo="greedy" title="Greedy best-first: hàng đợi ưu tiên theo f = h(n), chỉ nhìn còn bao xa, không đảm bảo tối ưu">Greedy</button>
             <button type="button" class="seg-btn" data-algo="astar" title="A*: hàng đợi ưu tiên theo f = g + h(n), tối ưu khi h chấp nhận được">A*</button>
             <button type="button" class="seg-btn" data-algo="rbfs" title="RBFS: đệ quy best-first, chỉ giữ một đường đi, quay lui khi f vượt nhánh thay thế tốt nhất">RBFS</button>
+            <button type="button" class="seg-btn" data-algo="hill_climbing" title="Hill-Climbing (Leo đồi): luôn chọn láng giềng có VALUE = -h cao nhất, dừng ở cực trị địa phương hoặc plateau">Hill-Climbing</button>
+            <button type="button" class="seg-btn" data-algo="simulated_annealing" title="Simulated Annealing (Tôi luyện mô phỏng): chọn ngẫu nhiên 1 láng giềng, chấp nhận bước xấu với xác suất e^(ΔE/T)">Simulated Annealing</button>
           </div>
           <select id="presetSelect" class="select-input" aria-label="Chọn đề bài mẫu"></select>
         </div>
@@ -106,6 +108,19 @@
         <div class="inline-pair">
           <input id="depthLimitInput" type="number" class="num-input" min="0" max="30" step="1" value="3" aria-label="Giới hạn độ sâu của DLS" />
           <span class="option-note">tầng (IDS tự tăng 0, 1, 2, ...)</span>
+        </div>
+      </div>
+
+      <div id="saOptionsBlock" class="option-block hidden">
+        <span class="control-label">Lịch nguội Simulated Annealing (T = T₀ · α^t)</span>
+        <div class="inline-pair sa-params">
+          <label class="option-note" for="saT0Input">T₀</label>
+          <input id="saT0Input" type="number" class="num-input" min="0.01" max="1000" step="0.5" value="2" aria-label="Nhiệt độ ban đầu T0" />
+          <label class="option-note" for="saAlphaInput">α</label>
+          <input id="saAlphaInput" type="number" class="num-input num-wide" min="0.5" max="0.999" step="0.01" value="0.98" aria-label="Hệ số nguội alpha" />
+          <label class="option-note" for="saSeedInput">Seed</label>
+          <input id="saSeedInput" type="number" class="num-input num-wide" min="0" max="999999" step="1" value="42" aria-label="Seed ngẫu nhiên" />
+          <button type="button" id="saRandSeedBtn" class="btn btn-secondary btn-sm" title="Đổi seed ngẫu nhiên rồi chạy lại">🎲 Seed mới</button>
         </div>
       </div>
 
@@ -282,6 +297,21 @@
             <div id="rbfsInfo" class="rbfs-info"></div>
             <div id="rbfsList" class="queue-strip"></div>
           </div>
+
+          <div class="stage-block hidden" id="localBlock" data-zone="local">
+            <div class="block-head">
+              <span class="block-title"><i class="dot dot-violet"></i><span id="localTitle">láng giềng đang xét</span> <small id="localKind">so sánh VALUE = -h</small> <span id="localCountBadge" class="count-pill pill-violet">0</span></span>
+              <div id="localChartLegend" class="tree-legend hidden">
+                <span><i class="dot dot-indigo"></i>VALUE(current)</span>
+                <span id="localTempLegend" class="hidden"><i class="dot dot-orange"></i>Nhiệt độ T</span>
+              </div>
+            </div>
+            <div id="localInfo" class="rbfs-info"></div>
+            <div id="localList" class="queue-strip"></div>
+            <div id="localChartWrap" class="local-chart-wrap hidden">
+              <svg id="localChartSvg" class="local-chart" viewBox="0 0 640 120" preserveAspectRatio="none" role="img" aria-label="Biểu đồ VALUE và nhiệt độ theo từng bước"></svg>
+            </div>
+          </div>
         </div>
 
         <div id="pinnedNodeBar" class="pinned-drawer hidden">
@@ -323,6 +353,7 @@
               <span><i class="dot dot-sky"></i><span id="legendExplored">Đã duyệt</span></span>
               <span><i class="dot dot-rose"></i>Trùng (bị cắt)</span>
               <span id="legendStale" class="hidden"><i class="dot dot-slate"></i>Nút cũ (bị thay)</span>
+              <span id="legendRejected" class="hidden"><i class="dot dot-slate"></i>Láng giềng bị bỏ</span>
               <span id="legendCutoff" class="hidden"><i class="dot dot-orange"></i>Chạm giới hạn (cutoff)</span>
               <span><i class="dot dot-emerald"></i>Lời giải</span>
               <span><i class="order-chip">k</i>thứ tự mở rộng</span>

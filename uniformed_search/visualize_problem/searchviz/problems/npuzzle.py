@@ -497,6 +497,9 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
         edits=options.edits,
         depth_limit=options.depth_limit,
         heuristic=options.heuristic,
+        sa_t0=options.sa_t0,
+        sa_alpha=options.sa_alpha,
+        sa_seed=options.sa_seed,
     )
 
 

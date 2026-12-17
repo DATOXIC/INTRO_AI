@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,9 @@ class SolveOptions:
     edits: Any = None
     depth_limit: int = 3
     heuristic: str | None = None
+    sa_t0: float = 2.0
+    sa_alpha: float = 0.98
+    sa_seed: int = 42
 
 
 def parse_bool(value: Any, name: str, default: bool) -> bool:
@@ -36,3 +40,14 @@ def parse_int(value: Any, name: str, default: int, min_val: int, max_val: int) -
     if not (min_val <= value <= max_val):
         raise ValueError(f"Tham số '{name}' phải nằm trong khoảng [{min_val}, {max_val}].")
     return value
+
+
+def parse_float(value: Any, name: str, default: float, min_val: float, max_val: float) -> float:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Tham số '{name}' phải là số thực.")
+    parsed = float(value)
+    if not math.isfinite(parsed) or not (min_val <= parsed <= max_val):
+        raise ValueError(f"Tham số '{name}' phải nằm trong khoảng [{min_val}, {max_val}].")
+    return parsed

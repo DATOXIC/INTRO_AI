@@ -12,9 +12,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import ALGORITHMS, DEFAULT_DEPTH_LIMIT, MAX_DEPTH_LIMIT, get_source_lines
+from ..core import (
+    ALGORITHMS,
+    DEFAULT_DEPTH_LIMIT,
+    DEFAULT_SA_ALPHA,
+    DEFAULT_SA_SEED,
+    DEFAULT_SA_T0,
+    MAX_DEPTH_LIMIT,
+    get_source_lines,
+)
 from ..problems import PROBLEMS, get_presets, npuzzle, vacuum
-from ..problems.base import SolveOptions, parse_bool, parse_int
+from ..problems.base import SolveOptions, parse_bool, parse_float, parse_int
 
 
 def _presets() -> dict[str, Any]:
@@ -53,6 +61,9 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
         edits=payload.get("program"),
         depth_limit=parse_int(payload.get("depth_limit"), "depth_limit", DEFAULT_DEPTH_LIMIT, 0, MAX_DEPTH_LIMIT),
         heuristic=_parse_heuristic(payload.get("heuristic")),
+        sa_t0=parse_float(payload.get("sa_t0"), "sa_t0", DEFAULT_SA_T0, 0.01, 1000.0),
+        sa_alpha=parse_float(payload.get("sa_alpha"), "sa_alpha", DEFAULT_SA_ALPHA, 0.5, 0.9999),
+        sa_seed=parse_int(payload.get("sa_seed"), "sa_seed", DEFAULT_SA_SEED, 0, 999_999),
     )
     return PROBLEMS[problem_kind].solve(payload, options)
 

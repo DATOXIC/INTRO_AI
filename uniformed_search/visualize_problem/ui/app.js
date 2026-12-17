@@ -67,6 +67,18 @@
     backup: { text: "QUAY LUI · best.f > f_limit", cls: "pill-orange" },
     dead_end: { text: "BẾ TẮC · return failure, ∞", cls: "pill-rose" },
     update_f: { text: "GHI NHỚ best.f", cls: "pill-violet" },
+    hc_better: { text: "LÁNG GIỀNG TỐT HƠN", cls: "pill-emerald" },
+    hc_set_best: { text: "CẬP NHẬT best_neighbor", cls: "pill-emerald" },
+    hc_not_better: { text: "KHÔNG TỐT HƠN best", cls: "pill-rose" },
+    hc_improve: { text: "best > current → LEO ĐỒI", cls: "pill-emerald" },
+    hc_move: { text: "DI CHUYỂN current", cls: "pill-indigo" },
+    hc_local_max: { text: "DỪNG · CỰC TRỊ / PLATEAU", cls: "pill-orange" },
+    sa_temp: { text: "TÍNH NHIỆT ĐỘ T", cls: "pill-sky" },
+    sa_cooled: { text: "ĐÃ NGUỘI · T ≤ min_temp", cls: "pill-orange" },
+    sa_delta: { text: "TÍNH ΔE = next - current", cls: "pill-violet" },
+    sa_accept: { text: "ΔE > 0 → NHẬN LUÔN", cls: "pill-emerald" },
+    sa_accept_worse: { text: "CHẤP NHẬN BƯỚC XẤU (u < p)", cls: "pill-amber" },
+    sa_reject: { text: "TỪ CHỐI BƯỚC XẤU (u ≥ p)", cls: "pill-rose" },
   };
 
   const IT_BADGES = {
@@ -108,6 +120,12 @@
     dequeue: "POP NÚT g NHỎ NHẤT",
     enqueue: "CHÈN VÀO FRONTIER THEO g",
   };
+  const LOCAL_BADGES = {
+    init_root: "KHỞI TẠO current",
+    init_best: "QUÉT LÁNG GIỀNG",
+    gen_child: "SINH LÁNG GIỀNG",
+    goal_late: "ĐẠT ĐÍCH!",
+  };
 
   const isUcs = (algorithm) => algorithm === "ucs" || algorithm === "ucs_fast";
   const isRec = (algorithm) => algorithm === "dls" || algorithm === "ids";
@@ -116,9 +134,14 @@
   const isBF = (algorithm) => algorithm === "greedy" || algorithm === "astar";
   const isRbfs = (algorithm) => algorithm === "rbfs";
   const isInf = (algorithm) => isBF(algorithm) || isRbfs(algorithm);
+  const isLocal = (algorithm) => algorithm === "hill_climbing" || algorithm === "simulated_annealing";
+  const usesHeuristic = (algorithm) => isInf(algorithm) || isLocal(algorithm);
 
   function badgeFor(ev, algorithm) {
     const base = EVENT_BADGES[ev] || { text: ev.toUpperCase(), cls: "pill-neutral" };
+    if (isLocal(algorithm) && LOCAL_BADGES[ev]) {
+      return { ...base, text: algorithm === "simulated_annealing" && ev === "gen_child" ? "CHỌN NGẪU NHIÊN next" : LOCAL_BADGES[ev] };
+    }
     if (isRec(algorithm) && REC_BADGES[ev]) return { ...base, text: REC_BADGES[ev] };
     if (isIt(algorithm) && IT_BADGES[ev]) return { ...base, text: IT_BADGES[ev] };
     if (isBF(algorithm) && BF_BADGES[ev]) {
@@ -168,6 +191,15 @@
     explored: "các nhánh đã quay lui (bị quên, giữ lại f)",
     frontierTitle: "Ngăn xếp sâu nhất",
   };
+  const LOCAL_LABELS = {
+    kind: "trạng thái hiện tại duy nhất · bộ nhớ O(1)",
+    out: "không có hàng đợi",
+    in: "chỉ giữ 1 trạng thái current",
+    container: "Current",
+    next: "current",
+    explored: "quỹ đạo các trạng thái current đã đi qua",
+    frontierTitle: "Bộ nhớ (O(1))",
+  };
   const ALGO_LABELS = {
     bfs: { name: "BFS", kind: "hàng đợi FIFO", out: "◀ pop ở ĐẦU", in: "enqueue ở CUỐI ▶", container: "Hàng đợi", next: "Ra tiếp" },
     dfs: { name: "DFS", kind: "ngăn xếp LIFO", out: "đáy", in: "push & pop ở ĐỈNH ▶", container: "Ngăn xếp", next: "Pop tiếp" },
@@ -183,6 +215,8 @@
     },
     astar: { name: "A*", ...BF_LABELS },
     rbfs: { name: "RBFS", ...RBFS_LABELS },
+    hill_climbing: { name: "Hill-Climbing", ...LOCAL_LABELS },
+    simulated_annealing: { name: "Simulated Annealing", ...LOCAL_LABELS },
   };
 
   const state = {
@@ -223,7 +257,7 @@
       renderStep();
     },
     predictActive: () => state.predict.enabled,
-    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm),
+    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm) || isLocal(state.algorithm),
     rerun: () => runSearch(false),
     solveOriginal: () => apiJson("/api/solve", { method: "POST", body: JSON.stringify(buildPayload(true)) }),
   };
@@ -265,6 +299,22 @@
     rbfsInfo: document.getElementById("rbfsInfo"),
     rbfsList: document.getElementById("rbfsList"),
     rbfsCountBadge: document.getElementById("rbfsCountBadge"),
+    localBlock: document.getElementById("localBlock"),
+    localTitle: document.getElementById("localTitle"),
+    localKind: document.getElementById("localKind"),
+    localCountBadge: document.getElementById("localCountBadge"),
+    localInfo: document.getElementById("localInfo"),
+    localList: document.getElementById("localList"),
+    localChartWrap: document.getElementById("localChartWrap"),
+    localChartSvg: document.getElementById("localChartSvg"),
+    localChartLegend: document.getElementById("localChartLegend"),
+    localTempLegend: document.getElementById("localTempLegend"),
+    saOptionsBlock: document.getElementById("saOptionsBlock"),
+    saT0Input: document.getElementById("saT0Input"),
+    saAlphaInput: document.getElementById("saAlphaInput"),
+    saSeedInput: document.getElementById("saSeedInput"),
+    saRandSeedBtn: document.getElementById("saRandSeedBtn"),
+    legendRejected: document.getElementById("legendRejected"),
     heuristicBlock: document.getElementById("heuristicBlock"),
     heuristicSelect: document.getElementById("heuristicSelect"),
     heuristicHint: document.getElementById("heuristicHint"),
@@ -715,11 +765,11 @@
   function renderCodePanel(sourceLines, activeLine, eventType, localVars, message = "") {
     els.codeLinesContainer.innerHTML = "";
     const activeCls =
-      ["skip_explored", "skip_frontier", "skip_seen", "not_better", "skip_stale", "skip_cycle", "failure", "program_error"].includes(eventType)
+      ["skip_explored", "skip_frontier", "skip_seen", "not_better", "skip_stale", "skip_cycle", "failure", "program_error", "hc_not_better", "sa_reject"].includes(eventType)
         ? "active-rose"
-        : ["cutoff", "got_cutoff", "ids_next", "cutoff_result"].includes(eventType)
+        : ["cutoff", "got_cutoff", "ids_next", "cutoff_result", "hc_local_max", "sa_cooled", "sa_accept_worse"].includes(eventType)
         ? "active-amber"
-        : ["goal_early", "goal_late", "goal_init", "unwind", "ids_done", "shorter"].includes(eventType)
+        : ["goal_early", "goal_late", "goal_init", "unwind", "ids_done", "shorter", "hc_better", "hc_set_best", "hc_improve", "hc_move", "sa_accept"].includes(eventType)
         ? "active-emerald"
         : "active";
 
@@ -841,8 +891,12 @@
     return node.f;
   }
 
-  // Nhãn g / h / f ngắn gọn ở góc thẻ nút cho Greedy, A* và RBFS.
+  // Nhãn g / h / f / VALUE ngắn gọn ở góc thẻ nút cho Greedy, A*, RBFS và Local Search.
   function infoLabel(node, algorithm, step = null) {
+    if (isLocal(algorithm)) {
+      const val = node.value !== undefined && node.value !== null ? node.value : -node.h;
+      return `v=${val}`;
+    }
     if (algorithm === "greedy") return `h=${node.h}`;
     if (algorithm === "astar") return `${node.path_cost}+${node.h}=${node.f}`;
     return `f=${step ? rbfsF(step, node.id, node) : node.f}`;
@@ -889,12 +943,30 @@
 
   function renderFrontierStrip(step, nodes, algorithm) {
     const labels = ALGO_LABELS[algorithm] || ALGO_LABELS.bfs;
+    const local = isLocal(algorithm);
     const rbfs = isRbfs(algorithm);
     const bf = isBF(algorithm);
     const rec = isRec(algorithm) || rbfs;
     const dfs = algorithm === "dfs" || rec || isIt(algorithm);
     const cost = isUcs(algorithm);
     const ev = step.event_type;
+    if (local) {
+      const ids = step.frontier_ids;
+      renderCardStrip(els.frontierList, ids, nodes, {
+        head: 1,
+        tail: 1,
+        emptyText: "Chưa khởi tạo trạng thái current.",
+        labelFor: (i) => infoLabel(nodes[ids[i]], algorithm),
+        optsFor: () => {
+          if (ev === "goal_late") return { cls: "card-new", tag: { text: "ĐÍCH!", cls: "pill-emerald" }, highlight: true };
+          if (ev === "hc_local_max" || ev === "sa_cooled") return { cls: "card-collision", tag: { text: "DỪNG", cls: "pill-orange" }, highlight: true };
+          if (ev === "hc_move" || ev === "sa_accept") return { cls: "card-new", tag: { text: "VỪA LEO LÊN", cls: "pill-emerald" }, highlight: true };
+          if (ev === "sa_accept_worse") return { cls: "card-front", tag: { text: "CHẤP NHẬN XẤU", cls: "pill-amber" }, highlight: true };
+          return { cls: "card-front", tag: { text: "current", cls: "pill-indigo" } };
+        },
+      });
+      return;
+    }
     const popId = ev === "dequeue" && !rec ? step.cur_id : null;
     const staleId = ev === "skip_stale" ? step.cur_id : null;
     const newId = rec
@@ -984,6 +1056,7 @@
 
   function renderExploredStrip(step, nodes, cfg, algorithm) {
     const ev = step.event_type;
+    const local = isLocal(algorithm);
     const rbfs = isRbfs(algorithm);
     const bf = isBF(algorithm);
     const stack = isRec(algorithm) || rbfs;
@@ -994,15 +1067,23 @@
       head: 0,
       tail: EXPLORED_TAIL,
       cost: isUcs(algorithm),
-      labelFor: bf || rbfs ? (i) => infoLabel(nodes[ids[i]], algorithm, rbfs ? step : null) : null,
-      emptyText: rbfs
+      labelFor: bf || rbfs || local ? (i) => infoLabel(nodes[ids[i]], algorithm, rbfs ? step : null) : null,
+      emptyText: local
+        ? "Chưa di chuyển khỏi trạng thái xuất phát."
+        : rbfs
         ? "Chưa nhánh nào phải quay lui."
         : isRec(algorithm)
         ? "Chưa có lời gọi nào trả về."
         : bf
         ? "Chưa nút nào được mở rộng."
         : cfg.graph_search ? "Chưa có trạng thái nào được mở rộng xong." : "Tree Search: không có tập explored!",
-      optsFor: (id) => {
+      optsFor: (id, i) => {
+        if (local) {
+          if (i === ids.length - 1 && ["hc_move", "sa_accept", "sa_accept_worse"].includes(ev)) {
+            return { cls: "card-new", tag: { text: "VỪA RỜI", cls: "pill-sky" }, highlight: true };
+          }
+          return {};
+        }
         if (stack) {
           return id === step.candidate_id && ["got_cutoff", "got_failure", "unwind", "update_f"].includes(ev)
             ? { cls: "card-new", tag: { text: "VỪA XONG", cls: "pill-emerald" }, highlight: true }
@@ -1109,6 +1190,143 @@
     });
   }
 
+  function renderLocalChart(trace, stepIdx) {
+    const svg = els.localChartSvg;
+    svg.innerHTML = "";
+    const steps = trace.steps || [];
+    if (!steps.length) return;
+    const isSa = trace.algorithm === "simulated_annealing";
+    const W = 640;
+    const H = 120;
+    const padL = 42;
+    const padR = 16;
+    const padT = 12;
+    const padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const values = steps.map((s) => {
+      const p = s.local_panel;
+      return p && p.value !== null && p.value !== undefined ? p.value : 0;
+    });
+    const minVal = Math.min(-1, ...values);
+    const maxVal = Math.max(0, ...values);
+    const span = Math.max(1, maxVal - minVal);
+
+    const xOf = (i) => padL + (steps.length <= 1 ? 0 : (i / (steps.length - 1)) * plotW);
+    const yOf = (v) => padT + ((maxVal - v) / span) * plotH;
+
+    for (const v of [maxVal, Math.round((maxVal + minVal) / 2), minVal]) {
+      const y = yOf(v);
+      svg.appendChild(svgEl("line", { x1: padL, x2: W - padR, y1: y, y2: y, stroke: "#e2e8f0" }));
+      const lbl = svgEl("text", { x: padL - 6, y: y + 3, "text-anchor": "end", "font-size": 9.5, "font-family": "var(--font-mono)", fill: "#64748b" });
+      lbl.textContent = String(v);
+      svg.appendChild(lbl);
+    }
+
+    if (isSa) {
+      const t0 = (trace.sa_config && trace.sa_config.t0) || 2.0;
+      const tempPts = steps.map((s, i) => {
+        const temp = s.local_panel && s.local_panel.temp !== null && s.local_panel.temp !== undefined ? s.local_panel.temp : t0;
+        const norm = Math.max(0, Math.min(1, temp / t0));
+        const y = padT + (1 - norm) * plotH;
+        return `${xOf(i).toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#f97316", "stroke-width": 1.6, "stroke-dasharray": "4 3", points: tempPts }));
+    }
+
+    const valPts = values.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+    svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#4f46e5", "stroke-width": 2.2, points: valPts }));
+
+    const curX = xOf(stepIdx);
+    svg.appendChild(svgEl("line", { x1: curX, x2: curX, y1: padT, y2: padT + plotH, stroke: "#0f172a", "stroke-width": 1.3, "stroke-dasharray": "3 2" }));
+    svg.appendChild(svgEl("circle", { cx: curX, cy: yOf(values[stepIdx]), r: 4, fill: "#4f46e5", stroke: "#ffffff", "stroke-width": 1.5 }));
+
+    const xLbl = svgEl("text", { x: W / 2, y: H - 5, "text-anchor": "middle", "font-size": 9.5, fill: "#64748b" });
+    xLbl.textContent = isSa
+      ? `VALUE(current) = ${values[stepIdx]} · Nhiệt độ T (cam nét đứt) · click để nhảy bước`
+      : `VALUE(current) = ${values[stepIdx]} (tối đa = 0 tại đích) · click để nhảy bước`;
+    svg.appendChild(xLbl);
+  }
+
+  function renderLocalPanel(step, trace, algorithm) {
+    const show = isLocal(algorithm);
+    els.localBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const panel = step.local_panel || {};
+    const isSa = algorithm === "simulated_annealing";
+    const ev = step.event_type;
+    els.localTitle.textContent = isSa ? "trạng thái tôi luyện" : "láng giềng đang xét";
+    els.localKind.textContent = isSa
+      ? "nhiệt độ T, chênh lệch ΔE và xác suất e^(ΔE/T)"
+      : "duyệt tất cả láng giềng của current để chọn VALUE cao nhất";
+    els.localChartLegend.classList.remove("hidden");
+    els.localTempLegend.classList.toggle("hidden", !isSa);
+    els.localInfo.innerHTML = "";
+
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.localInfo.appendChild(el);
+    };
+
+    if (isSa) {
+      els.localCountBadge.textContent = `t=${panel.t ?? 0}`;
+      chip(`current = #${panel.current_id ?? 0}`);
+      chip(`VALUE = ${panel.value ?? 0} (h = ${panel.h ?? 0})`);
+      if (panel.temp !== null && panel.temp !== undefined) chip(`T = ${Number(panel.temp).toFixed(4)}`);
+      if (panel.delta_e !== null && panel.delta_e !== undefined) {
+        chip(`ΔE = ${panel.delta_e > 0 ? "+" : ""}${panel.delta_e}`);
+      }
+      if (panel.prob !== null && panel.prob !== undefined) chip(`p = e^(ΔE/T) = ${Number(panel.prob).toFixed(3)}`);
+      if (panel.roll !== null && panel.roll !== undefined) chip(`u = ${Number(panel.roll).toFixed(3)}`);
+      const worse = step.metrics.accepted_worse || 0;
+      const rej = step.metrics.rejected_moves || 0;
+      chip(`nhận bước xấu: ${worse} · từ chối: ${rej}`, "meta-muted");
+      els.localList.classList.add("hidden");
+    } else {
+      const neighbors = panel.neighbors || [];
+      els.localCountBadge.textContent = String(neighbors.length);
+      chip(`current = #${panel.current_id ?? 0}`);
+      chip(`VALUE(current) = ${panel.value ?? 0} (h = ${panel.h ?? 0})`);
+      if (panel.best_id !== null && panel.best_id !== undefined) {
+        chip(`best_neighbor = #${panel.best_id} (VALUE = ${panel.best_value})`);
+      } else {
+        chip("best_neighbor = None", "meta-muted");
+      }
+      els.localList.classList.remove("hidden");
+      const ids = neighbors.map((nb) => nb.id);
+      const valOf = new Map(neighbors.map((nb) => [nb.id, nb.value]));
+      renderCardStrip(els.localList, ids, trace.nodes, {
+        head: 6,
+        tail: 2,
+        labelFor: (i) => `v=${valOf.get(ids[i])}`,
+        emptyText: "Chưa sinh láng giềng nào trong lượt này.",
+        optsFor: (id) => {
+          if (id === panel.best_id) {
+            const stuck = ev === "hc_local_max";
+            return {
+              cls: stuck ? "card-collision" : "card-front",
+              tag: { text: stuck ? "best ≤ current" : "best_neighbor", cls: stuck ? "pill-orange" : "pill-amber" },
+              highlight: true,
+            };
+          }
+          if (id === step.candidate_id && ev === "hc_not_better") {
+            return { cls: "card-collision", tag: { text: "≤ best", cls: "pill-rose" }, highlight: true };
+          }
+          if (id === step.candidate_id && (ev === "gen_child" || ev === "hc_better")) {
+            return { cls: "card-new", tag: { text: "ĐANG XÉT", cls: "pill-emerald" }, highlight: true };
+          }
+          return { cls: "card-stale" };
+        },
+      });
+    }
+
+    els.localChartWrap.classList.remove("hidden");
+    renderLocalChart(trace, step.index);
+  }
+
   function getLineageIds(nodeId) {
     if (!state.trace || nodeId === null || nodeId === undefined) return [];
     const nodes = state.trace.nodes;
@@ -1170,7 +1388,11 @@
       `action=${node.action || "ROOT"}`,
       `parent=${node.parent_id !== null ? "#" + node.parent_id : "None"}`,
     ];
-    if (node.h !== undefined && node.h !== null) metaItems.push(`h=${node.h}`, `f=${node.f}`);
+    if (node.value !== undefined && node.value !== null) {
+      metaItems.push(`VALUE=${node.value}`, `h=${node.h}`);
+    } else if (node.h !== undefined && node.h !== null) {
+      metaItems.push(`h=${node.h}`, `f=${node.f}`);
+    }
     if (node.manhattan !== undefined && node.manhattan !== null) {
       metaItems.push(`h₁(Manhattan)=${node.manhattan}`, `h₀(Misplaced)=${node.misplaced}`, `inversions=${node.inversions}`);
     }
@@ -1276,9 +1498,11 @@
     const showPruned = o.showPruned !== false;
     const ucs = isUcs(trace.algorithm);
     const inf = isInf(trace.algorithm);
+    const local = isLocal(trace.algorithm);
     const costAware = ucs || inf;
     const rec = isLimited(trace.algorithm);
     const isSuperseded = (n) => n.superseded_step !== null && n.superseded_step !== undefined && stepIdx >= n.superseded_step;
+    const isRejectedNow = (n) => Boolean(n.local_rejected) && stepIdx >= (n.resolved_step ?? n.created_step);
 
     const isDupNow = (n) => n.is_duplicate && stepIdx >= (n.resolved_step ?? n.created_step);
     const visibleNodes = nodes.filter((n) => n.created_step <= stepIdx && (showPruned || !isDupNow(n)));
@@ -1393,7 +1617,7 @@
         fill = "#ffe4e6"; stroke = "#e11d48"; textFill = "#9f1239"; sw = 2.5;
       } else if (rec && !frontierSet.has(n.id) && isCutoffAt(trace, n.id, stepIdx)) {
         fill = "#fff7ed"; stroke = "#f97316"; textFill = "#9a3412"; sw = 2; dashed = true;
-      } else if (isSuperseded(n)) {
+      } else if (isSuperseded(n) || (local && isRejectedNow(n))) {
         fill = "#f1f5f9"; stroke = "#94a3b8"; textFill = "#64748b"; dashed = true;
       } else if (isDupNow(n)) {
         fill = "#fff1f2"; stroke = "#f43f5e"; textFill = "#be123c"; dashed = true;
@@ -1420,9 +1644,9 @@
         text.textContent = isDupNow(n) ? `#${n.id}✕` : `#${n.id}`;
         if (isSuperseded(n)) text.setAttribute("text-decoration", "line-through");
         g.appendChild(text);
-        if (costAware && tf.scale >= 0.5) {
+        if ((costAware || local) && tf.scale >= 0.5) {
           const gl = svgEl("text", { x: pt.x, y: pt.y + 29, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)", fill: "#64748b" });
-          gl.textContent = !inf ? `g=${n.path_cost}` : trace.algorithm === "greedy" ? `h=${n.h}` : `f=${n.f}`;
+          gl.textContent = local ? `v=${n.value}` : !inf ? `g=${n.path_cost}` : trace.algorithm === "greedy" ? `h=${n.h}` : `f=${n.f}`;
           g.appendChild(gl);
         }
 
@@ -1853,6 +2077,18 @@
     backup: ["rbfs", "check", "frontier"],
     dead_end: ["rbfs", "check", "frontier"],
     update_f: ["rbfs", "frontier"],
+    hc_better: ["local", "check", "child"],
+    hc_set_best: ["local", "child"],
+    hc_not_better: ["local", "check", "child"],
+    hc_improve: ["local", "check", "child"],
+    hc_move: ["frontier", "cur", "explored"],
+    hc_local_max: ["local", "check", "cur"],
+    sa_temp: ["local", "cur"],
+    sa_cooled: ["local", "cur"],
+    sa_delta: ["local", "check", "child"],
+    sa_accept: ["frontier", "cur", "local"],
+    sa_accept_worse: ["frontier", "cur", "local", "check"],
+    sa_reject: ["local", "check", "child"],
   };
 
   const ROOT_EVENTS = new Set([
@@ -1863,6 +2099,7 @@
     "dup_frontier", "better", "not_better", "replace", "update_best", "skip_cycle", "got_cutoff", "got_failure",
     "unwind", "skip_seen", "shorter", "update_seen", "skip_reached", "cheaper", "update_reached", "add_succ", "set_f",
     "pick_best", "get_alt", "backup", "limit_ok", "update_f", "dead_end",
+    "hc_better", "hc_set_best", "hc_not_better", "hc_improve", "sa_delta", "sa_reject",
   ]);
 
   function applyFocus(eventType) {
@@ -2328,7 +2565,115 @@
     renderVerdict(verdict, true);
   }
 
+  function renderChecklistLocal(step, algorithm) {
+    const ev = step.event_type;
+    const panel = step.local_panel || {};
+    const wait = (text) => ({ cls: "verdict-wait", text });
+    const good = (text) => ({ cls: "verdict-good", text });
+    const bad = (text, soi) => ({ cls: "verdict-bad", text, soi });
+    let rows = [];
+    let verdict = null;
+
+    if (algorithm === "hill_climbing") {
+      const betterBest = { html: "<code>VALUE(neighbor)</code> &gt; <code>VALUE(best_neighbor)</code> ?", status: "idle" };
+      const betterCur = { html: "<code>VALUE(best_neighbor)</code> &gt; <code>VALUE(current)</code> ?", status: "idle" };
+      switch (ev) {
+        case "init_root":
+          verdict = wait("Khởi tạo current tại trạng thái xuất phát");
+          break;
+        case "init_best":
+          verdict = wait("Bắt đầu duyệt các láng giềng của current…");
+          break;
+        case "gen_child":
+          verdict = wait("Sinh láng giềng mới — so sánh VALUE với best_neighbor");
+          break;
+        case "hc_better":
+        case "hc_set_best":
+          betterBest.status = "hit";
+          verdict = good("✓ Láng giềng này tốt hơn → cập nhật best_neighbor");
+          break;
+        case "hc_not_better":
+          betterBest.status = "pass";
+          verdict = bad("✗ Không tốt hơn best_neighbor → bỏ qua", step.collision_id);
+          break;
+        case "hc_improve":
+          betterCur.status = "hit";
+          verdict = good("✓ best_neighbor tốt hơn current → chuẩn bị leo lên");
+          break;
+        case "hc_move":
+          betterCur.status = "hit";
+          verdict = good("✓ Đã di chuyển current lên láng giềng tốt nhất");
+          break;
+        case "goal_late":
+          betterCur.status = "pass";
+          verdict = good("🎯 Không còn láng giềng tốt hơn và current LÀ ĐÍCH!");
+          break;
+        case "hc_local_max":
+          betterCur.status = "fail";
+          verdict = bad("⚠ best_neighbor ≤ current → kẹt ở cực trị địa phương / plateau!");
+          break;
+        default:
+          break;
+      }
+      rows = [betterBest, betterCur];
+    } else {
+      const pTxt = panel.prob !== null && panel.prob !== undefined ? ` (p = ${Number(panel.prob).toFixed(3)}, u = ${panel.roll !== null && panel.roll !== undefined ? Number(panel.roll).toFixed(3) : "?"})` : "";
+      const isBetter = { html: "<code>ΔE = VALUE(next) - VALUE(current)</code> &gt; 0 ?", status: "idle" };
+      const probRow = { html: `nếu xấu hơn: <code>u &lt; e^(ΔE / T)</code> ?${pTxt}`, status: "idle" };
+      switch (ev) {
+        case "init_root":
+          verdict = wait("Khởi tạo current và lịch giảm nhiệt T = T₀ · α^t");
+          break;
+        case "sa_temp":
+          verdict = wait(`Giảm nhiệt độ sang T = ${panel.temp !== undefined ? Number(panel.temp).toFixed(4) : "?"}`);
+          break;
+        case "sa_cooled":
+          verdict = bad("❄ T ≤ min_temp → hệ đã nguội hẳn, dừng tìm kiếm");
+          break;
+        case "gen_child":
+          verdict = wait("Đã chọn NGẪU NHIÊN 1 láng giềng — chuẩn bị tính ΔE");
+          break;
+        case "sa_delta":
+          if ((panel.delta_e ?? 0) > 0) {
+            isBetter.status = "hit";
+            verdict = good("ΔE > 0 (tốt hơn) → chắc chắn sẽ nhận");
+          } else {
+            isBetter.status = "pass";
+            verdict = wait("ΔE ≤ 0 (không tốt hơn) → tung xác suất p = e^(ΔE / T)");
+          }
+          break;
+        case "sa_accept":
+          isBetter.status = "hit";
+          probRow.status = "skipped";
+          verdict = good("✓ ΔE > 0 → NHẬN luôn trạng thái mới!");
+          break;
+        case "sa_accept_worse":
+          isBetter.status = "pass";
+          probRow.status = "hit";
+          verdict = good("✓ u < p → CHẤP NHẬN bước xấu để thoát cực trị!");
+          break;
+        case "sa_reject":
+          isBetter.status = "pass";
+          probRow.status = "fail";
+          verdict = bad("✗ u ≥ p → TỪ CHỐI, giữ nguyên current");
+          break;
+        case "goal_late":
+          verdict = good("🎯 current LÀ ĐÍCH — tìm thấy lời giải!");
+          break;
+        default:
+          break;
+      }
+      rows = [isBetter, probRow];
+    }
+    applyCheckRows(rows);
+    renderVerdict(verdict, true);
+  }
+
   function renderChecklist(step, cfg, algorithm) {
+    if (isLocal(algorithm)) {
+      renderChecklistLocal(step, algorithm);
+      return;
+    }
     if (isBF(algorithm)) {
       renderChecklistBF(step, cfg, algorithm);
       return;
@@ -2457,7 +2802,9 @@
   }
 
   const nodeBadge = (node, ucs, algorithm = "") =>
-    isInf(algorithm)
+    isLocal(algorithm)
+      ? `#${node.id} · VALUE=${node.value} (h=${node.h})`
+      : isInf(algorithm)
       ? `#${node.id} · ${infoLabel(node, algorithm)}`
       : `#${node.id} · ${ucs ? `g=${node.path_cost}` : `d=${node.depth}`}`;
 
@@ -2479,24 +2826,30 @@
     const nodes = trace.nodes;
     const ev = step.event_type;
 
-    const isRootPhase = ROOT_EVENTS.has(ev);
+    const local = isLocal(trace.algorithm);
+    const isRootPhase = !local && ROOT_EVENTS.has(ev);
     let curNode = step.cur_id !== null ? nodes[step.cur_id] : null;
     if (isRootPhase) curNode = nodes[0];
     const candNode = step.candidate_id !== null ? nodes[step.candidate_id] : null;
     const childShown = Boolean(candNode) && CHILD_EVENTS.has(ev);
-    const isDup = ["skip_explored", "skip_frontier", "not_better", "skip_cycle", "skip_seen", "skip_reached"].includes(ev);
+    const isDup = ["skip_explored", "skip_frontier", "not_better", "skip_cycle", "skip_seen", "skip_reached", "hc_not_better", "sa_reject"].includes(ev);
     const ucs = isUcs(trace.algorithm) || isInf(trace.algorithm);
     const isGoalChild = ev === "goal_early";
     const isGoalCur = ev === "goal_late" || ev === "goal_init";
 
-    els.curLabel.textContent = isRootPhase ? "root" : "cur_node";
+    els.curLabel.textContent = local ? "current" : isRootPhase ? "root" : "cur_node";
+    const childLabelEl = els.candNodeBadge.previousElementSibling;
+    if (childLabelEl) {
+      childLabelEl.textContent =
+        trace.algorithm === "hill_climbing" ? "neighbor" : trace.algorithm === "simulated_annealing" ? "next" : "child";
+    }
     els.curNodeBadge.textContent = curNode ? nodeBadge(curNode, ucs, trace.algorithm) : "—";
     renderState(els.curBoardContainer, curNode ? curNode.state : null, {
       emptyText: "—",
       targetBoard: trace.target_board,
       movedTile: childShown ? candNode.moved_tile : null,
       changed: childShown ? candNode.changed : null,
-      boardCls: ev === "dequeue" ? "board-popped" : isGoalCur ? "board-goal" : null,
+      boardCls: ["dequeue", "hc_move", "sa_accept", "sa_accept_worse"].includes(ev) ? "board-popped" : isGoalCur ? "board-goal" : null,
     });
 
     if (childShown) {
@@ -2525,13 +2878,18 @@
       el.classList.remove("fx-arrive", "fx-drop", "fx-dup");
     }
     void els.curBoardContainer.offsetWidth;
-    if (ev === "dequeue") els.curBoardContainer.classList.add("fx-arrive");
+    if (["dequeue", "hc_move", "sa_accept", "sa_accept_worse"].includes(ev)) els.curBoardContainer.classList.add("fx-arrive");
     if (ev === "gen_child") els.candBoardContainer.classList.add("fx-drop");
     if (isDup) els.candBoardContainer.classList.add("fx-dup");
 
-    els.movesLabel.textContent = isIt(trace.algorithm)
-      ? "for move in reversed(actions(cur_node))"
-      : "for move in actions(cur_node)";
+    els.movesLabel.textContent =
+      trace.algorithm === "hill_climbing"
+        ? "for move in actions(current)"
+        : trace.algorithm === "simulated_annealing"
+        ? "next = random.choice(actions(current))"
+        : isIt(trace.algorithm)
+        ? "for move in reversed(actions(cur_node))"
+        : "for move in actions(cur_node)";
     els.movesRow.innerHTML = "";
     let moves = curNode && !isRootPhase && ev !== "skip_stale" ? curNode.actions || [] : [];
     if (isIt(trace.algorithm)) moves = moves.slice().reverse();
@@ -2570,6 +2928,7 @@
     const stack = isRec(trace.algorithm) || isRbfs(trace.algorithm);
     const cost = isUcs(trace.algorithm);
     const inf = isInf(trace.algorithm);
+    const local = isLocal(trace.algorithm);
     const isDupNow = (n) => n.is_duplicate && idx >= (n.resolved_step ?? n.created_step);
 
     const levels = new Map();
@@ -2592,6 +2951,9 @@
       if (id === step.cur_id) return { cls: "card-current", tag: { text: "ĐANG XÉT", cls: "pill-indigo" }, highlight: true };
       if (id === step.candidate_id) return { cls: "card-front", tag: { text: "ĐANG THỬ", cls: "pill-neutral" }, highlight: true };
       if (isDupNow(n)) return { cls: "card-stale", tag: { text: "TRÙNG", cls: "pill-rose" } };
+      if (local && n.local_rejected && idx >= (n.resolved_step ?? n.created_step)) {
+        return { cls: "card-stale", tag: { text: "BỎ", cls: "pill-neutral" } };
+      }
       if (rec && !frontierSet.has(id) && isCutoffAt(trace, id, idx)) {
         return { cls: "card-stale", tag: { text: "CUTOFF", cls: "pill-orange" } };
       }
@@ -2612,7 +2974,7 @@
       strip.className = "queue-strip depth-strip";
       renderCardStrip(strip, ids, nodes, {
         head: 6, tail: 4, cost, optsFor, emptyText: "—",
-        labelFor: inf ? (i) => infoLabel(nodes[ids[i]], trace.algorithm, isRbfs(trace.algorithm) ? step : null) : null,
+        labelFor: inf || local ? (i) => infoLabel(nodes[ids[i]], trace.algorithm, isRbfs(trace.algorithm) ? step : null) : null,
       });
       row.append(head, strip);
       box.appendChild(row);
@@ -2644,6 +3006,7 @@
       els.exploredList.appendChild(makePlaceholder("Chưa có trạng thái nào được mở rộng xong."));
       els.seenBlock.classList.add("hidden");
       els.rbfsBlock.classList.add("hidden");
+      els.localBlock.classList.add("hidden");
       els.movesLabel.textContent = "for move in actions(cur_node)";
       els.frontierCountBadge.textContent = "0";
       els.exploredCountBadge.textContent = "0";
@@ -2703,7 +3066,12 @@
 
     const limitText = algorithm === "dls" || algorithm === "dls_it" ? `l = ${trace.depth_limit}` : "l tăng dần";
     const hLabel = trace.heuristic ? ` · h: ${trace.heuristic.label}` : "";
-    els.modeSummaryTag.textContent = isBF(algorithm)
+    const saCfg = trace.sa_config;
+    els.modeSummaryTag.textContent = algorithm === "hill_climbing"
+      ? `Local Search · VALUE = -h · O(1) bộ nhớ${hLabel}`
+      : algorithm === "simulated_annealing"
+      ? `Local Search · T₀=${saCfg ? saCfg.t0 : 2}, α=${saCfg ? saCfg.alpha : 0.98}, seed=${saCfg ? saCfg.seed : 42}${hLabel}`
+      : isBF(algorithm)
       ? `${trace.config.graph_search ? "Có reached" : "Tree Search"} · Late Goal · ưu tiên theo ${algorithm === "greedy" ? "h" : "f = g + h"}${hLabel}`
       : isRbfs(algorithm)
       ? `Đệ quy · ${trace.config.graph_search ? "có kiểm tra chu trình" : "không kiểm tra chu trình"} · f_limit${hLabel}`
@@ -2716,8 +3084,11 @@
       : `${trace.config.graph_search ? "Graph" : "Tree"} · ${trace.config.early_goal_test ? "Early Goal" : "Late Goal"}`;
     els.legendCutoff.classList.toggle("hidden", !isLimited(algorithm));
     els.legendStale.classList.toggle("hidden", !isUcs(algorithm) && algorithm !== "astar");
-    els.legendCost.classList.toggle("hidden", !isUcs(algorithm) && !isInf(algorithm));
-    els.legendCost.innerHTML = isUcs(algorithm)
+    els.legendRejected.classList.toggle("hidden", !isLocal(algorithm));
+    els.legendCost.classList.toggle("hidden", !isUcs(algorithm) && !isInf(algorithm) && !isLocal(algorithm));
+    els.legendCost.innerHTML = isLocal(algorithm)
+      ? "<b>v</b> = VALUE = −h (đích = 0)"
+      : isUcs(algorithm)
       ? "<b>g</b> = chi phí từ gốc"
       : algorithm === "greedy"
       ? "<b>h</b> = ước lượng còn lại"
@@ -2730,6 +3101,7 @@
     renderExploredStrip(step, nodes, trace.config, algorithm);
     renderSeenStrip(step, nodes, trace.config, algorithm);
     renderRbfsPanel(step, nodes, algorithm);
+    renderLocalPanel(step, trace, algorithm);
 
     const m = step.metrics;
     els.kpiExpanded.textContent = String(m.expanded);
@@ -2820,6 +3192,44 @@
     }
   }
 
+  function showLocalAlert(data, algoName, payload) {
+    const sm = data.summary;
+    const hName = data.heuristic ? ` Hàm đánh giá VALUE = −h (${data.heuristic.label}).` : "";
+    const lastMetrics = data.steps.length ? data.steps[data.steps.length - 1].metrics : {};
+    const saExtra =
+      data.algorithm === "simulated_annealing"
+        ? ` Đã chấp nhận ${lastMetrics.accepted_worse || 0} bước xấu/đi ngang và từ chối ${lastMetrics.rejected_moves || 0} bước.`
+        : "";
+    const finalNode = data.final_node_id !== null && data.final_node_id !== undefined ? data.nodes[data.final_node_id] : null;
+    if (data.status === "solved") {
+      showAlert(
+        "",
+        `${algoName} đạt ĐÍCH sau ${sm.solution_length} bước (chi phí ${sm.solution_cost}).`,
+        `Đã xét ${sm.nodes_expanded} vòng, sinh ${sm.nodes_generated} nút, chỉ giữ đúng 1 trạng thái trong bộ nhớ (O(1)).${saExtra}${hName}`
+      );
+    } else if (data.status === "local_max") {
+      const valTxt = finalNode ? `VALUE = ${finalNode.value} (còn h = ${finalNode.h})` : "";
+      showAlert(
+        "warn",
+        `${algoName} dừng ở cực trị địa phương / plateau (${valTxt}) — chưa đạt đích.`,
+        `Không còn láng giềng nào có VALUE cao hơn current. Thử chuyển sang Simulated Annealing hoặc đổi heuristic mạnh hơn trong Tùy chọn.${hName}`
+      );
+    } else if (data.status === "cooled") {
+      const valTxt = finalNode ? `VALUE = ${finalNode.value} (còn h = ${finalNode.h})` : "";
+      showAlert(
+        "warn",
+        `${algoName} đã nguội hẳn (T ≤ min_temp) tại ${valTxt} mà chưa đạt đích.`,
+        `Thử tăng T₀, tăng α gần 1 hơn, hoặc bấm "Seed mới" trong Tùy chọn.${saExtra}${hName}`
+      );
+    } else if (data.status === "limit_reached") {
+      showAlert(
+        "warn",
+        `${algoName} chạm giới hạn an toàn ${payload.max_nodes} vòng lặp mà chưa đạt đích.`,
+        `Tăng giới hạn an toàn, điều chỉnh T₀ / α, hoặc đổi seed trong Tùy chọn.${saExtra}${hName}`
+      );
+    }
+  }
+
   async function runSearch(forceRun = false) {
     if (state.compare.enabled) return runCompare(forceRun);
     stopPlayback();
@@ -2866,6 +3276,8 @@
 
       if (data.status === "program_error") {
         showAlert("", "Chương trình đã sửa không chạy được", data.error.message);
+      } else if (data.local_search) {
+        showLocalAlert(data, algoName, payload);
       } else if (data.informed) {
         showInformedAlert(data, algoName, payload);
       } else if (data.iterative) {
@@ -2943,16 +3355,23 @@
     }
   }
 
-  const ALGO_ORDER = ["bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it", "greedy", "astar", "rbfs"];
+  const ALGO_ORDER = [
+    "bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it",
+    "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
+  ];
   const ALGO_COLORS = {
     bfs: "#4f46e5", dfs: "#0d9488", ucs: "#ea580c", ucs_fast: "#9333ea",
     dls: "#0891b2", ids: "#db2777", dls_it: "#0369a1", ids_it: "#be185d",
     greedy: "#b45309", astar: "#15803d", rbfs: "#6d28d9",
+    hill_climbing: "#d97706", simulated_annealing: "#e11d48",
   };
   const CMP_HEAD = 3;
   const CMP_TAIL = 4;
 
   function buildPayload(forceRun) {
+    const t0Raw = Number(els.saT0Input.value);
+    const alphaRaw = Number(els.saAlphaInput.value);
+    const seedRaw = Math.round(Number(els.saSeedInput.value));
     const payload = {
       problem: state.problem,
       algorithm: state.algorithm,
@@ -2961,6 +3380,9 @@
       max_nodes: Number(els.maxNodesInput.value) || 300,
       force_run: forceRun,
       depth_limit: Math.max(0, Math.min(30, Math.round(Number(els.depthLimitInput.value)))) || 0,
+      sa_t0: Number.isFinite(t0Raw) ? Math.max(0.01, Math.min(1000, t0Raw)) : 2.0,
+      sa_alpha: Number.isFinite(alphaRaw) ? Math.max(0.5, Math.min(0.9999, alphaRaw)) : 0.98,
+      sa_seed: Number.isFinite(seedRaw) ? Math.max(0, Math.min(999999, seedRaw)) : 42,
     };
     if (els.heuristicSelect.value) payload.heuristic = els.heuristicSelect.value;
     if (state.problem === "vacuum") {
@@ -2973,11 +3395,13 @@
     return payload;
   }
 
+  const TICK_EVENTS = new Set(["dequeue", "hc_move", "sa_accept", "sa_accept_worse"]);
+
   function deriveRun(algorithm, trace) {
     const steps = trace.steps;
     const dequeueIdx = [];
     steps.forEach((st, i) => {
-      if (st.event_type === "dequeue") dequeueIdx.push(i);
+      if (TICK_EVENTS.has(st.event_type)) dequeueIdx.push(i);
     });
     const n = dequeueIdx.length;
     const tickEnd = [n > 0 ? Math.max(0, dequeueIdx[0] - 1) : steps.length - 1];
@@ -2990,6 +3414,8 @@
 
   function resultLabel(status) {
     if (status === "solved") return { text: "✓ Tìm thấy", cls: "pill-emerald" };
+    if (status === "local_max") return { text: "⚠ Kẹt cực trị / plateau", cls: "pill-amber" };
+    if (status === "cooled") return { text: "❄ Đã nguội (chưa tới đích)", cls: "pill-amber" };
     if (status === "limit_reached") return { text: "⚠ Chạm giới hạn", cls: "pill-amber" };
     if (status === "cutoff") return { text: "⚠ Cutoff (chưa kết luận)", cls: "pill-amber" };
     return { text: "✕ Không có lời giải", cls: "pill-rose" };
@@ -3037,10 +3463,14 @@
       const cfg = r.trace.config;
       if (r.trace.status === "limit_reached") {
         lines.push(
-          cfg.graph_search
-            ? `${name(r)} chạm giới hạn ${cfg.max_nodes} nút mà chưa tìm thấy đích.`
+          cfg.graph_search || r.trace.local_search
+            ? `${name(r)} chạm giới hạn ${cfg.max_nodes} vòng lặp mà chưa tìm thấy đích.`
             : `${name(r)} chạm giới hạn ${cfg.max_nodes} nút: Tree Search không nhớ trạng thái đã gặp nên cứ lặp lại mãi.`
         );
+      } else if (r.trace.status === "local_max") {
+        lines.push(`${name(r)} bị kẹt ở cực trị địa phương / plateau nên dừng sớm trước khi đạt đích.`);
+      } else if (r.trace.status === "cooled") {
+        lines.push(`${name(r)} giảm nhiệt độ về 0 trước khi chạm đích (thử tăng T₀, α hoặc đổi seed).`);
       } else if (r.trace.status === "failure") {
         lines.push(`${name(r)} đã duyệt hết mà không tìm thấy đích.`);
       }
@@ -3440,7 +3870,9 @@
     document.querySelector(".app-shell").classList.toggle("compare-on", on);
     document.body.classList.toggle("compare-on", on);
     if (on) {
-      state.compare.algos = isUcs(state.algorithm)
+      state.compare.algos = isLocal(state.algorithm)
+        ? ["hill_climbing", "simulated_annealing"]
+        : isUcs(state.algorithm)
         ? ["bfs", state.algorithm]
         : state.algorithm === "greedy" || state.algorithm === "astar"
         ? ["greedy", "astar"]
@@ -3469,7 +3901,7 @@
     const steps = state.trace.steps;
     const cur = steps[idx];
     const nxt = steps[idx + 1];
-    if (!nxt || isLimited(state.trace.algorithm) || isRbfs(state.trace.algorithm)) return null;
+    if (!nxt || isLimited(state.trace.algorithm) || isRbfs(state.trace.algorithm) || isLocal(state.trace.algorithm)) return null;
     if (nxt.event_type === "dequeue" && cur.frontier_ids.length > 1) {
       return { type: "pop", stepIdx: idx, answerId: nxt.cur_id, answered: false };
     }
@@ -3715,6 +4147,10 @@
       "Greedy best-first: hàng đợi ưu tiên theo <b>f = h</b> (chỉ nhìn còn bao xa). Nhanh nhưng <b>không đảm bảo tối ưu</b> vì bỏ qua chi phí đã đi. <b>reached</b> là tập trạng thái đã từng được sinh. Kiểm tra đích khi pop (Late Goal).",
     astar:
       "A*: hàng đợi ưu tiên theo <b>f = g + h</b>. Tối ưu khi h chấp nhận được. <b>reached</b> ghi g nhỏ nhất của mỗi trạng thái; nút cũ (g lớn hơn reached) được giữ lại trong hàng đợi và bị <b>bỏ qua khi pop</b>. Kiểm tra đích khi pop (Late Goal).",
+    hill_climbing:
+      "Hill-Climbing (Leo đồi – Steepest-Ascent): tối đa hóa <b>VALUE(s) = −h(s)</b>. Chỉ giữ 1 trạng thái <b>current</b> (bộ nhớ O(1)), luôn nhảy sang láng giềng tốt nhất và dừng ngay khi không còn láng giềng nào tốt hơn (dễ kẹt ở cực trị địa phương hoặc plateau).",
+    simulated_annealing:
+      "Simulated Annealing (Tôi luyện mô phỏng): chọn <b>ngẫu nhiên 1 láng giềng</b>. Nếu <b>ΔE = VALUE(next) − VALUE(current) &gt; 0</b> thì nhận luôn; ngược lại vẫn có thể nhận với xác suất <b>p = e^(ΔE / T)</b> khi nhiệt độ <b>T = T₀ · α^t</b> giảm dần để thoát cực trị địa phương.",
   };
   const algorithm_note = (algorithm) => BF_NOTES[algorithm];
 
@@ -3752,17 +4188,19 @@
     const it = isIt(state.algorithm);
     const bf = isBF(state.algorithm);
     const rbfs = isRbfs(state.algorithm);
+    const local = isLocal(state.algorithm);
     const inf = bf || rbfs;
     const limited = rec || it;
-    els.graphSearchToggle.disabled = ucs;
-    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs);
-    els.earlyGoalToggle.disabled = ucs || limited || inf;
-    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf);
+    els.graphSearchToggle.disabled = ucs || local;
+    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || local);
+    els.earlyGoalToggle.disabled = ucs || limited || inf || local;
+    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf || local);
     els.ucsOptionNote.classList.toggle("hidden", !ucs);
     els.recOptionNote.classList.toggle("hidden", !limited);
-    els.infOptionNote.classList.toggle("hidden", !inf);
-    els.heuristicBlock.classList.toggle("hidden", !inf);
-    if (inf) {
+    els.infOptionNote.classList.toggle("hidden", !inf && !local);
+    els.heuristicBlock.classList.toggle("hidden", !inf && !local);
+    els.saOptionsBlock.classList.toggle("hidden", state.algorithm !== "simulated_annealing");
+    if (inf || local) {
       els.infOptionNote.innerHTML = rbfs
         ? "RBFS là best-first <b>đệ quy</b>: chỉ giữ MỘT đường đi trong bộ nhớ. Khi f của nhánh đang đi vượt <b>alternative</b> (nhánh anh em tốt nhì) nó <b>quay lui</b>, quên nhánh nhưng ghi nhớ f tốt nhất của nhánh đó, và có thể phải sinh lại nó sau. Kiểm tra đích khi gọi (Late Goal)."
         : algorithm_note(state.algorithm);
@@ -3793,9 +4231,9 @@
       ? "Bỏ qua nút con trùng một tổ tiên trên đường đi hiện tại. Tắt đi là đúng mã giả gốc (chưa tối ưu)."
       : "Bỏ qua trạng thái đã gặp. Tắt đi để thấy cây phình to (Tree Search).";
     els.exploredKind.textContent = labels.explored || "đã mở rộng xong";
-    document.getElementById("legendFrontier").textContent = rec || rbfs ? "Trên ngăn xếp lời gọi" : it ? "Trên ngăn xếp" : bf ? "Trong hàng đợi ưu tiên" : "Trong frontier";
-    document.getElementById("legendExplored").textContent = rbfs ? "Đã quay lui (bị quên)" : rec ? "Đã trả về xong" : it || bf ? "Đã mở rộng" : "Đã duyệt";
-    els.kpiMaxFrontierLabel.textContent = limited || rbfs ? labels.frontierTitle : "Hàng đợi dài nhất";
+    document.getElementById("legendFrontier").textContent = local ? "Trạng thái current" : rec || rbfs ? "Trên ngăn xếp lời gọi" : it ? "Trên ngăn xếp" : bf ? "Trong hàng đợi ưu tiên" : "Trong frontier";
+    document.getElementById("legendExplored").textContent = local ? "Quỹ đạo đã đi" : rbfs ? "Đã quay lui (bị quên)" : rec ? "Đã trả về xong" : it || bf ? "Đã mở rộng" : "Đã duyệt";
+    els.kpiMaxFrontierLabel.textContent = limited || rbfs || local ? labels.frontierTitle : "Hàng đợi dài nhất";
     els.seenTitle.textContent = bf ? "reached" : "seen";
     els.seenKind.textContent = bf
       ? state.algorithm === "astar" ? "trạng thái → g nhỏ nhất đã thấy" : "các trạng thái đã từng được sinh"
@@ -4086,7 +4524,31 @@
     });
     els.heuristicSelect.addEventListener("change", () => {
       populateHeuristics();
-      if (isInf(state.algorithm) || (state.compare.enabled && state.compare.algos.some(isInf))) runSearch(false);
+      if (usesHeuristic(state.algorithm) || (state.compare.enabled && state.compare.algos.some(usesHeuristic))) runSearch(false);
+    });
+    for (const inp of [els.saT0Input, els.saAlphaInput, els.saSeedInput]) {
+      inp.addEventListener("change", () => {
+        if (state.algorithm === "simulated_annealing" || (state.compare.enabled && state.compare.algos.includes("simulated_annealing"))) {
+          runSearch(false);
+        }
+      });
+    }
+    els.saRandSeedBtn.addEventListener("click", () => {
+      els.saSeedInput.value = String(Math.floor(Math.random() * 900000) + 1);
+      if (state.algorithm === "simulated_annealing" || (state.compare.enabled && state.compare.algos.includes("simulated_annealing"))) {
+        runSearch(false);
+      }
+    });
+    els.localChartSvg.addEventListener("click", (e) => {
+      if (!state.trace || state.trace.steps.length <= 1) return;
+      const rect = els.localChartSvg.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      const padRatioL = 42 / 640;
+      const padRatioR = 16 / 640;
+      const norm = Math.max(0, Math.min(1, (relX - padRatioL) / (1 - padRatioL - padRatioR)));
+      stopPlayback();
+      state.currentStep = Math.round(norm * (state.trace.steps.length - 1));
+      renderStep();
     });
     els.earlyGoalToggle.addEventListener("change", () => {
       if (window.SearchWhatIf) window.SearchWhatIf.reset();

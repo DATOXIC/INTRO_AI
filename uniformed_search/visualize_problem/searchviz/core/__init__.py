@@ -18,7 +18,21 @@ cho từng dòng mới ở engine.py (h_<tag> cho dòng thường, c_<tag> cho d
 (models.py). tests/test_golden_traces.py sẽ báo ngay nếu thuật toán cũ bị đổi kết quả.
 """
 
-from .algorithms import A_Star, BFS, DFS, DLS, DLS_iter, Greedy_BFS, IDS, IDS_iter, RBFS, UCS, UCS_fast
+from .algorithms import (
+    A_Star,
+    BFS,
+    DFS,
+    DLS,
+    DLS_iter,
+    Greedy_BFS,
+    Hill_Climbing,
+    IDS,
+    IDS_iter,
+    RBFS,
+    Simulated_Annealing,
+    UCS,
+    UCS_fast,
+)
 from .primitives import (
     Queue,
     Stack,
@@ -38,9 +52,14 @@ from .models import (
     BEST_FIRST_ALGORITHMS,
     CUTOFF,
     DEFAULT_DEPTH_LIMIT,
+    DEFAULT_SA_ALPHA,
+    DEFAULT_SA_MIN_TEMP,
+    DEFAULT_SA_SEED,
+    DEFAULT_SA_T0,
     MAX_DEPTH_LIMIT,
     INFORMED_ALGORITHMS,
     ITERATIVE_ALGORITHMS,
+    LOCAL_SEARCH_ALGORITHMS,
     MAX_TRACE_ELEMENTS,
     RECURSIVE_ALGORITHMS,
     UCS_ALGORITHMS,
@@ -54,9 +73,11 @@ from .models import (
 
 __all__ = [
     "ALGORITHMS", "MAX_TRACE_ELEMENTS", "UCS_ALGORITHMS", "RECURSIVE_ALGORITHMS", "ITERATIVE_ALGORITHMS",
-    "BEST_FIRST_ALGORITHMS", "INFORMED_ALGORITHMS",
+    "BEST_FIRST_ALGORITHMS", "INFORMED_ALGORITHMS", "LOCAL_SEARCH_ALGORITHMS",
     "CUTOFF", "DEFAULT_DEPTH_LIMIT", "MAX_DEPTH_LIMIT",
-    "BFS", "DFS", "DLS", "DLS_iter", "IDS", "IDS_iter", "UCS", "UCS_fast", "Greedy_BFS", "A_Star", "RBFS",
+    "DEFAULT_SA_T0", "DEFAULT_SA_ALPHA", "DEFAULT_SA_SEED", "DEFAULT_SA_MIN_TEMP",
+    "BFS", "DFS", "DLS", "DLS_iter", "IDS", "IDS_iter", "UCS", "UCS_fast",
+    "Greedy_BFS", "A_Star", "RBFS", "Hill_Climbing", "Simulated_Annealing",
     "Domain", "Move", "Node", "Problem",
     "Queue", "Stack", "child_node", "dequeue", "enqueue", "is_empty", "is_goal",
     "pop", "push", "solution", "solution_node_ids", "unit_cost",

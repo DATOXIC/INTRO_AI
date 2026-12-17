@@ -81,6 +81,21 @@
       test: (s) => s.event_type === "skip_stale",
       why: () => "vừa bỏ qua một nút cũ",
     },
+    event_local_max: {
+      label: "Hill-Climbing kẹt cực trị / plateau", noValue: true,
+      test: (s) => s.event_type === "hc_local_max",
+      why: () => "Hill-Climbing dừng ở cực trị địa phương / plateau",
+    },
+    event_sa_worse: {
+      label: "Simulated Annealing chấp nhận bước xấu", noValue: true,
+      test: (s) => s.event_type === "sa_accept_worse",
+      why: () => "Simulated Annealing vừa chấp nhận bước đi xấu hơn / đi ngang",
+    },
+    event_sa_reject: {
+      label: "Simulated Annealing từ chối bước xấu", noValue: true,
+      test: (s) => s.event_type === "sa_reject",
+      why: () => "Simulated Annealing vừa từ chối bước đi xấu hơn",
+    },
   };
 
   const state = {
@@ -137,6 +152,93 @@
     const it = algo === "dls_it" || algo === "ids_it";
     const bf = algo === "greedy" || algo === "astar";
     const defs = [];
+
+    if (algo === "hill_climbing") {
+      const out = [
+        {
+          label: "Bộ nhớ luôn O(1): chỉ giữ đúng 1 trạng thái current",
+          tip: "Local Search không lưu frontier hay explored để tìm kiếm; mỗi bước chỉ giữ current.",
+          check: (step, mem) => {
+            const ok = step.frontier_ids.length <= 1;
+            mem.bad = ok ? null : `giữ ${step.frontier_ids.length} trạng thái thay vì 1`;
+            return ok;
+          },
+        },
+        {
+          label: "VALUE(current) tăng chặt sau mỗi lần leo đồi",
+          tip: "Hill-Climbing chỉ di chuyển khi VALUE(best_neighbor) > VALUE(current).",
+          check: (step, mem) => {
+            if (step.event_type !== "hc_move") return true;
+            const v = t.nodes[step.cur_id].value;
+            const ok = mem.last === undefined || v > mem.last;
+            mem.bad = ok ? null : `VALUE mới = ${v} không lớn hơn trước (${mem.last})`;
+            mem.last = v;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "init_root" && inv.mem.last === undefined && s.cur_id !== null) {
+            inv.mem.last = t.nodes[s.cur_id].value;
+          }
+          if (s.event_type === "hc_move" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
+
+    if (algo === "simulated_annealing") {
+      const out = [
+        {
+          label: "Nhiệt độ T giảm chặt theo từng vòng lặp t",
+          tip: "T = T₀ · α^t với 0 < α < 1 nên T luôn giảm dần về 0.",
+          check: (step, mem) => {
+            if (step.event_type !== "sa_temp") return true;
+            const temp = step.local_panel && step.local_panel.temp;
+            const ok = mem.lastT === undefined || temp < mem.lastT;
+            mem.bad = ok ? null : `T = ${temp} không nhỏ hơn vòng trước (${mem.lastT})`;
+            mem.lastT = temp;
+            return ok;
+          },
+        },
+        {
+          label: "Bước xấu hơn (ΔE ≤ 0) chỉ được nhận khi u < e^(ΔE / T)",
+          tip: "Xác suất chấp nhận giảm dần khi T nhỏ hoặc khi bước đi càng xấu.",
+          check: (step, mem) => {
+            if (step.event_type !== "sa_accept_worse" && step.event_type !== "sa_reject") return true;
+            const p = step.local_panel || {};
+            const shouldAccept = p.roll < p.prob;
+            const ok = step.event_type === "sa_accept_worse" ? shouldAccept : !shouldAccept;
+            mem.bad = ok ? null : `u = ${p.roll}, p = ${p.prob} không khớp quyết định`;
+            return ok;
+          },
+        },
+        {
+          label: "Bộ nhớ luôn O(1): chỉ giữ đúng 1 trạng thái current",
+          tip: "Simulated Annealing không dùng hàng đợi frontier.",
+          check: (step, mem) => {
+            const ok = step.frontier_ids.length <= 1;
+            mem.bad = ok ? null : `giữ ${step.frontier_ids.length} trạng thái thay vì 1`;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "sa_temp" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
 
     if (algo === "rbfs") {
       const val = (x) => (x === "∞" ? Infinity : x);
@@ -618,6 +720,7 @@
     if (!t || host().predictActive()) return;
     const boundary = new Set([
       "gen_child", "dequeue", "goal_init", "goal_early", "goal_late", "failure", "limit_reached", "ids_iter", "cutoff_result",
+      "hc_move", "hc_local_max", "sa_accept", "sa_accept_worse", "sa_reject", "sa_cooled",
     ]);
     let i = host().getStep() + 1;
     while (i < t.steps.length - 1 && !boundary.has(t.steps[i].event_type)) i += 1;

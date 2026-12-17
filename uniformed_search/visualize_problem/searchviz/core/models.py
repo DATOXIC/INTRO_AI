@@ -11,15 +11,23 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 Move = str
-ALGORITHMS = ("bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it", "greedy", "astar", "rbfs")
+ALGORITHMS = (
+    "bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it",
+    "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
+)
 UCS_ALGORITHMS = ("ucs", "ucs_fast")
 RECURSIVE_ALGORITHMS = ("dls", "ids")
 ITERATIVE_ALGORITHMS = ("dls_it", "ids_it")
 BEST_FIRST_ALGORITHMS = ("greedy", "astar")
+LOCAL_SEARCH_ALGORITHMS = ("hill_climbing", "simulated_annealing")
 INFORMED_ALGORITHMS = ("greedy", "astar", "rbfs")
 CUTOFF = "cutoff"
 DEFAULT_DEPTH_LIMIT = 3
 MAX_DEPTH_LIMIT = 30
+DEFAULT_SA_T0 = 2.0
+DEFAULT_SA_ALPHA = 0.98
+DEFAULT_SA_SEED = 42
+DEFAULT_SA_MIN_TEMP = 1e-6
 
 MAX_TRACE_ELEMENTS = 3_000_000
 
