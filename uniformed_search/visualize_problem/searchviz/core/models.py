@@ -14,12 +14,18 @@ Move = str
 ALGORITHMS = (
     "bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it",
     "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
+    "local_beam", "and_or",
+    "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
 )
 UCS_ALGORITHMS = ("ucs", "ucs_fast")
 RECURSIVE_ALGORITHMS = ("dls", "ids")
 ITERATIVE_ALGORITHMS = ("dls_it", "ids_it")
 BEST_FIRST_ALGORITHMS = ("greedy", "astar")
-LOCAL_SEARCH_ALGORITHMS = ("hill_climbing", "simulated_annealing")
+LOCAL_SEARCH_ALGORITHMS = ("hill_climbing", "simulated_annealing", "local_beam")
+AND_OR_ALGORITHMS = ("and_or",)
+SENSORLESS_ALGORITHMS = ("sensorless_bfs", "sensorless_dfs")
+PO_ALGORITHMS = ("po_bfs", "po_dfs")
+BELIEF_ALGORITHMS = SENSORLESS_ALGORITHMS + PO_ALGORITHMS
 INFORMED_ALGORITHMS = ("greedy", "astar", "rbfs")
 CUTOFF = "cutoff"
 DEFAULT_DEPTH_LIMIT = 3
@@ -28,6 +34,11 @@ DEFAULT_SA_T0 = 2.0
 DEFAULT_SA_ALPHA = 0.98
 DEFAULT_SA_SEED = 42
 DEFAULT_SA_MIN_TEMP = 1e-6
+DEFAULT_BEAM_K = 3
+MAX_BEAM_K = 10
+DEFAULT_BEAM_SEED = 42
+DEFAULT_AND_OR_MAX_DEPTH = 6
+DEFAULT_BELIEF_MAX_DEPTH = 6
 
 MAX_TRACE_ELEMENTS = 3_000_000
 
@@ -102,3 +113,11 @@ class Domain:
     heuristics: dict[str, Callable[[Any], int]] = field(default_factory=dict)
     heuristic_info: dict[str, dict[str, Any]] = field(default_factory=dict)
     default_heuristic: str = ""
+    get_results: Callable[[Any, Move], list[Any]] | None = None
+    random_state: Callable[[Any], Any] | None = None
+    belief_get_moves: Callable[[Any], list[Move]] | None = None
+    belief_apply_move: Callable[[Any, Move], Any] | None = None
+    percept_fn: Callable[[Any], Any] | None = None
+    percept_label: Callable[[Any], str] | None = None
+    belief_state_label: Callable[[Any], str] | None = None
+    initial_belief: tuple[Any, ...] | None = None

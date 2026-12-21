@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from .and_or import and_or_lines
+from .belief import belief_lines
 from .informed import best_first_lines
 from .iterative import iterative_lines
 from .local_search import local_search_lines
 from .models import (
+    AND_OR_ALGORITHMS,
+    BELIEF_ALGORITHMS,
     BEST_FIRST_ALGORITHMS,
     ITERATIVE_ALGORITHMS,
     LOCAL_SEARCH_ALGORITHMS,
@@ -30,6 +34,10 @@ def get_source_lines(
     edits: Any = None,
 ) -> list[dict[str, Any]]:
     """Các dòng mã giả có đánh số, khớp với tùy chọn đang chọn (và chỉnh sửa nếu có)."""
+    if algorithm in BELIEF_ALGORITHMS:
+        return belief_lines(algorithm)
+    if algorithm in AND_OR_ALGORITHMS:
+        return and_or_lines()
     if algorithm in LOCAL_SEARCH_ALGORITHMS:
         return local_search_lines(algorithm)
     if algorithm in BEST_FIRST_ALGORITHMS:

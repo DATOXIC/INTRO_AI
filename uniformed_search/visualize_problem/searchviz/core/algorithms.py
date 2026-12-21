@@ -1,7 +1,8 @@
-"""Các thuật toán chạy thuần (không ghi vết), bám sát mã giả: BFS, DFS, UCS, DLS, IDS, Greedy BFS, A*, RBFS, Hill-Climbing, Simulated Annealing."""
+"""Các thuật toán chạy thuần (không ghi vết), bám sát mã giả: BFS, DFS, UCS, DLS, IDS, Greedy BFS, A*, RBFS, Hill-Climbing, Simulated Annealing, Local Beam Search, AND-OR Graph Search, Sensorless & Partial-Observable (BFS/DFS)."""
 
 from __future__ import annotations
 
+from collections import defaultdict, deque
 import heapq
 import math
 import random
@@ -374,3 +375,346 @@ def Simulated_Annealing(
             current = nxt
             cur_val = nxt_val
     return solution(current)
+
+
+def Local_Beam_Search(
+    puzzle: Problem,
+    heuristic: Heuristic,
+    *,
+    k: int = 3,
+    max_steps: int = 100,
+    random_state: Callable[[random.Random], Any] | None = None,
+    seed: int = 42,
+) -> list[Any]:
+    """Local Beam Search (Russell & Norvig): giữ k trạng thái tốt nhất ở mỗi bước, tối đa hóa VALUE(s) = -h(s)."""
+    if k <= 0:
+        return []
+    rng = random.Random(seed)
+    states: list[Any] = []
+    if random_state is not None:
+        seen_init: set[Any] = set()
+        attempts = 0
+        while len(states) < k and attempts < k * 30:
+            attempts += 1
+            s = random_state(rng)
+            if s not in seen_init:
+                seen_init.add(s)
+                states.append(s)
+    if not states:
+        states = [puzzle.start_state]
+
+    beam = [Node(s) for s in states]
+    for node in beam:
+        if is_goal(puzzle, node.state):
+            return solution(node)
+
+    for _ in range(max_steps):
+        pool: list[tuple[int, int, Node]] = []
+        seen: set[Any] = set()
+        seq = 0
+        for cur in beam:
+            for move in puzzle.get_moves(cur.state):
+                child = child_node(puzzle, cur, move)
+                if child.state in seen:
+                    continue
+                seen.add(child.state)
+                if is_goal(puzzle, child.state):
+                    return solution(child)
+                val = -int(heuristic(child.state))
+                pool.append((val, seq, child))
+                seq += 1
+        if not pool:
+            break
+        pool.sort(key=lambda item: (-item[0], item[1]))
+        beam = [item[2] for item in pool[:k]]
+
+    best = max(beam, key=lambda n: -int(heuristic(n.state)))
+    return solution(best)
+
+
+def AND_OR_Graph_Search(
+    puzzle: Problem,
+    *,
+    get_results: Callable[[Any, str], list[Any]] | None = None,
+    max_depth: int | None = None,
+) -> list[Any] | None:
+    """AND-OR Graph Search (Russell & Norvig, Figure 4.11): trả về kế hoạch có điều kiện hoặc None."""
+
+    def outcomes(state: Any, action: str) -> list[Any]:
+        if get_results is not None:
+            return list(dict.fromkeys(get_results(state, action)))
+        return [puzzle.apply_move(state, action)]
+
+    def or_search(state: Any, path: set[Any]) -> list[Any] | None:
+        if is_goal(puzzle, state):
+            return []
+        if state in path:
+            return None
+        if max_depth is not None and len(path) >= max_depth:
+            return None
+        new_path = path | {state}
+        for action in puzzle.get_moves(state):
+            plan = and_search(outcomes(state, action), new_path)
+            if plan is not None:
+                if isinstance(plan, dict):
+                    return [action, plan]
+                return [action] + plan
+        return None
+
+    def and_search(states: list[Any], path: set[Any]) -> list[Any] | dict[Any, Any] | None:
+        if not states:
+            return None
+        branches: dict[Any, Any] = {}
+        for s in states:
+            sub = or_search(s, path)
+            if sub is None:
+                return None
+            branches[s] = sub
+        if len(branches) == 1:
+            return next(iter(branches.values()))
+        return branches
+
+    return or_search(puzzle.start_state, set())
+
+
+class BeliefProblem:
+    """Belief-state problem for Sensorless (conformant) and Partial-Observable search (AIMA Ch. 4.4)."""
+
+    def __init__(
+        self,
+        initial_belief: list[Any] | tuple[Any, ...] | set[Any] | frozenset[Any],
+        target_state: Any | Callable[[Any], bool],
+        get_moves: Callable[[Any], list[Move]],
+        apply_move: Callable[[Any, Move], Any],
+        percept_fn: Callable[[Any], Any] | None = None,
+        get_results: Callable[[Any, Move], list[Any]] | None = None,
+    ) -> None:
+        self.initial_belief = frozenset(initial_belief)
+        self.target_state = target_state
+        self.get_moves = get_moves
+        self.apply_move = apply_move
+        self.percept_fn = percept_fn
+        self.get_results = get_results
+
+
+def is_goal_state(problem: BeliefProblem, cur_state: Any) -> bool:
+    if callable(problem.target_state):
+        return bool(problem.target_state(cur_state))
+    return cur_state == problem.target_state
+
+
+def is_goal_belief(problem: BeliefProblem, belief: frozenset[Any]) -> bool:
+    return bool(belief) and all(is_goal_state(problem, s) for s in belief)
+
+
+def _physical_results(problem: BeliefProblem, cur_state: Any, action: Move) -> list[Any]:
+    if problem.get_results is not None:
+        return list(problem.get_results(cur_state, action))
+    return [problem.apply_move(cur_state, action)]
+
+
+def belief_actions(problem: BeliefProblem, belief: frozenset[Any]) -> list[Move]:
+    if not belief:
+        return []
+    states = list(belief)
+    first_moves = problem.get_moves(states[0])
+    if len(states) == 1:
+        return list(first_moves)
+    common = set(first_moves)
+    for s in states[1:]:
+        common &= set(problem.get_moves(s))
+    return [m for m in first_moves if m in common]
+
+
+def predict_belief(problem: BeliefProblem, belief: frozenset[Any], action: Move) -> frozenset[Any]:
+    next_states: set[Any] = set()
+    for s in belief:
+        for nxt in _physical_results(problem, s, action):
+            next_states.add(nxt)
+    return frozenset(next_states)
+
+
+def percept_groups(problem: BeliefProblem, states: frozenset[Any] | set[Any]) -> list[tuple[Any, frozenset[Any]]]:
+    if problem.percept_fn is None:
+        return [(None, frozenset(states))]
+    groups: dict[Any, list[Any]] = {}
+    for s in sorted(states):
+        p = problem.percept_fn(s)
+        groups.setdefault(p, []).append(s)
+    return [(p, frozenset(items)) for p, items in groups.items()]
+
+
+def po_results(problem: BeliefProblem, belief: frozenset[Any], action: Move) -> list[tuple[Any, frozenset[Any]]]:
+    return percept_groups(problem, predict_belief(problem, belief, action))
+
+
+def Sensorless_BFS(problem: BeliefProblem, max_depth: int | None = None) -> list[tuple[frozenset[Any], Move | None]] | None:
+    """Sensorless (Conformant) BFS over belief states (matches BUOI12)."""
+    b0 = problem.initial_belief
+    if not b0:
+        return None
+    frontier = deque([Node(b0, depth=0)])
+    explored = {b0}
+    while frontier:
+        cur = frontier.popleft()
+        if is_goal_belief(problem, cur.state):
+            path: list[tuple[frozenset[Any], Move | None]] = []
+            node: Node | None = cur
+            while node is not None:
+                path.append((node.state, node.action))
+                node = node.parent
+            return path[::-1]
+        if max_depth is not None and cur.depth >= max_depth:
+            continue
+        for action in belief_actions(problem, cur.state):
+            nxt = predict_belief(problem, cur.state, action)
+            if nxt not in explored:
+                explored.add(nxt)
+                frontier.append(Node(nxt, parent=cur, action=action, depth=cur.depth + 1))
+    return None
+
+
+def Sensorless_DFS(problem: BeliefProblem, max_depth: int | None = None) -> list[tuple[frozenset[Any], Move | None]] | None:
+    """Sensorless (Conformant) DFS with best_depth pruning (matches BUOI12)."""
+    b0 = problem.initial_belief
+    if not b0:
+        return None
+    frontier = [Node(b0, depth=0)]
+    best_depth: dict[frozenset[Any], int] = {b0: 0}
+    while frontier:
+        cur = frontier.pop()
+        if is_goal_belief(problem, cur.state):
+            path: list[tuple[frozenset[Any], Move | None]] = []
+            node: Node | None = cur
+            while node is not None:
+                path.append((node.state, node.action))
+                node = node.parent
+            return path[::-1]
+        if max_depth is not None and cur.depth >= max_depth:
+            continue
+        for action in reversed(belief_actions(problem, cur.state)):
+            nxt = predict_belief(problem, cur.state, action)
+            nd = cur.depth + 1
+            if nxt not in best_depth or (max_depth is not None and nd < best_depth[nxt]):
+                best_depth[nxt] = nd
+                frontier.append(Node(nxt, parent=cur, action=action, depth=nd))
+    return None
+
+
+def Partial_Observable_DFS(problem: BeliefProblem, max_depth: int | None = None) -> list[Any] | None:
+    """Partial-Observable DFS (AND-OR search over belief states, matches BUOI12)."""
+
+    def or_search(belief: frozenset[Any], path: set[frozenset[Any]]) -> list[Any] | None:
+        if is_goal_belief(problem, belief):
+            return []
+        if belief in path:
+            return None
+        if max_depth is not None and len(path) >= max_depth:
+            return None
+        new_path = path | {belief}
+        for action in belief_actions(problem, belief):
+            outcomes = po_results(problem, belief, action)
+            plan = and_search(outcomes, new_path)
+            if plan is not None:
+                if isinstance(plan, dict):
+                    return [action, plan]
+                return [action] + plan
+        return None
+
+    def and_search(outcomes: list[tuple[Any, frozenset[Any]]], path: set[frozenset[Any]]) -> list[Any] | dict[Any, Any] | None:
+        if not outcomes:
+            return None
+        branches: dict[Any, Any] = {}
+        for percept, nb in outcomes:
+            sub = or_search(nb, path)
+            if sub is None:
+                return None
+            branches[percept] = sub
+        if len(branches) == 1:
+            return next(iter(branches.values()))
+        return branches
+
+    init_groups = percept_groups(problem, problem.initial_belief)
+    if not init_groups:
+        return None
+    if len(init_groups) == 1:
+        return or_search(init_groups[0][1], set())
+    branches: dict[Any, Any] = {}
+    for percept, belief in init_groups:
+        sub = or_search(belief, set())
+        if sub is None:
+            return None
+        branches[percept] = sub
+    return [branches]
+
+
+def Partial_Observable_BFS(problem: BeliefProblem, max_depth: int | None = None) -> list[Any] | None:
+    """Partial-Observable BFS with bottom-up solution propagation (matches BUOI12)."""
+
+    def bfs_single(start_belief: frozenset[Any]) -> list[Any] | None:
+        if is_goal_belief(problem, start_belief):
+            return []
+        frontier: deque[tuple[frozenset[Any], int]] = deque([(start_belief, 0)])
+        visited = {start_belief}
+        solved: dict[frozenset[Any], list[Any]] = {}
+        action_outcomes: dict[tuple[frozenset[Any], Move], list[tuple[Any, frozenset[Any]]]] = {}
+        dependents: dict[frozenset[Any], list[tuple[frozenset[Any], Move]]] = defaultdict(list)
+
+        def propagate(seed: frozenset[Any]) -> None:
+            prop = deque([seed])
+            while prop:
+                child = prop.popleft()
+                for parent, act in dependents[child]:
+                    if parent in solved:
+                        continue
+                    outcomes = action_outcomes[(parent, act)]
+                    if all(nb in solved for _, nb in outcomes):
+                        if len(outcomes) == 1:
+                            solved[parent] = [act] + solved[outcomes[0][1]]
+                        else:
+                            solved[parent] = [act, {p: solved[nb] for p, nb in outcomes}]
+                        prop.append(parent)
+
+        while frontier:
+            cur, depth = frontier.popleft()
+            if cur in solved:
+                continue
+            if is_goal_belief(problem, cur):
+                solved[cur] = []
+                propagate(cur)
+                if start_belief in solved:
+                    return solved[start_belief]
+                continue
+            if max_depth is not None and depth >= max_depth:
+                continue
+            for action in belief_actions(problem, cur):
+                outcomes = po_results(problem, cur, action)
+                action_outcomes[(cur, action)] = outcomes
+                for _, nb in outcomes:
+                    dependents[nb].append((cur, action))
+                    if nb not in visited:
+                        visited.add(nb)
+                        frontier.append((nb, depth + 1))
+                if all(nb in solved for _, nb in outcomes):
+                    if len(outcomes) == 1:
+                        solved[cur] = [action] + solved[outcomes[0][1]]
+                    else:
+                        solved[cur] = [action, {p: solved[nb] for p, nb in outcomes}]
+                    propagate(cur)
+                    if start_belief in solved:
+                        return solved[start_belief]
+                    break
+        return solved.get(start_belief)
+
+    init_groups = percept_groups(problem, problem.initial_belief)
+    if not init_groups:
+        return None
+    if len(init_groups) == 1:
+        return bfs_single(init_groups[0][1])
+    branches: dict[Any, Any] = {}
+    for percept, belief in init_groups:
+        sub = bfs_single(belief)
+        if sub is None:
+            return None
+        branches[percept] = sub
+    return [branches]

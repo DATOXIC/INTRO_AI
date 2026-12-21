@@ -2,7 +2,7 @@
 
 Trực quan hóa các thuật toán tìm kiếm cổ điển (môn Introduction to AI).
 Hiện có:
-- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, và bản **lặp** dùng frontier / explored / seen), ba thuật toán **có thông tin**: **Greedy BFS**, **A\*** và **RBFS**, và hai thuật toán **Local Search**: **Hill-Climbing** và **Simulated Annealing**.
+- **Thuật toán:** BFS, DFS, UCS (đúng mã giả trên slide, có `REPLACE` nút trong frontier), UCS tối ưu (`best_cost`, bỏ qua nút cũ khi pop), **DLS** và **IDS** (đệ quy theo AIMA, và bản **lặp** dùng frontier / explored / seen), ba thuật toán **có thông tin**: **Greedy BFS**, **A\*** và **RBFS**, hai thuật toán **Local Search**: **Hill-Climbing**, **Simulated Annealing** và **Local Beam Search**, **AND-OR Graph Search** (môi trường bất định / Erratic Vacuum World), và nhóm **Belief-State Search** (**Sensorless BFS/DFS**, **Partial-Observable BFS/DFS**).
 - **Bài toán:** n-Puzzle (2×2, 3×3, 4×4) và Vacuum Robot với 2–6 phòng.
 - **Chi phí hành động** (UCS và A\* / RBFS dùng để chọn nút; BFS/DFS vẫn báo chi phí lời giải): n-Puzzle Lên/Xuống = 1, Trái/Phải = 2; Vacuum di chuyển = 2, hút bụi = 1.
 - Chế độ **so sánh** hai thuật toán bất kỳ trên cùng bài toán và chế độ **dự đoán**.
@@ -49,11 +49,14 @@ visualize_problem/
 │   ├── core/               lõi thuật toán, không biết bài toán cụ thể
 │   │   ├── models.py         Node, Problem, Domain, hằng số
 │   │   ├── primitives.py     Queue/Stack, child_node, solution
-│   │   ├── algorithms.py     BFS, DFS, UCS, UCS_fast, DLS, IDS, DLS_iter, IDS_iter, Greedy_BFS, A_Star, RBFS (bản chạy thuần)
+│   │   ├── algorithms.py     BFS, DFS, UCS, UCS_fast, DLS, IDS, DLS_iter, IDS_iter, Greedy_BFS, A_Star, RBFS, Hill_Climbing, Simulated_Annealing, Local_Beam_Search, AND_OR_Graph_Search (bản chạy thuần)
 │   │   ├── recursive.py      DLS / IDS đệ quy có ghi vết (ngăn xếp lời gọi thay frontier)
 │   │   ├── iterative.py      DLS / IDS không đệ quy có ghi vết (frontier + explored + seen)
 │   │   ├── informed.py       Greedy BFS và A* có ghi vết (hàng đợi ưu tiên + reached)
 │   │   ├── rbfs.py           RBFS đệ quy có ghi vết (f_limit, alternative, f được ghi nhớ)
+│   │   ├── local_search.py   Hill-Climbing, Simulated Annealing và Local Beam Search có ghi vết
+│   │   ├── and_or.py         AND-OR Graph Search có ghi vết (nút OR/AND, kế hoạch có điều kiện)
+│   │   ├── belief.py         Sensorless & Partial-Observable (BFS/DFS) trên tập niềm tin
 │   │   ├── program.py        mã giả dưới dạng cây lệnh; tắt dòng, đổi chỗ dòng
 │   │   ├── engine.py         trình thực thi cây lệnh, ghi từng dòng đã chạy
 │   │   ├── recorder.py       ghi nút/bước, gói kết quả JSON
@@ -70,7 +73,7 @@ visualize_problem/
 │                           debugger.js (điểm dừng), whatif.js (tắt/đổi chỗ dòng), theme.js,
 │                           pyodide_worker.js (chạy Python trong trình duyệt)
 ├── tests/                  test_bfs_core, test_ucs, test_program_edits, test_recursive, test_iterative, test_informed,
-│                           test_golden_traces, test_structure
+│                           test_local_search, test_buoi11, test_buoi12, test_golden_traces, test_structure
 ├── tools/build_site.py     đóng gói dist/ cho GitHub Pages
 └── run.py                  chạy cục bộ
 ```

@@ -10,9 +10,10 @@ Goal   : every room is clean (the robot may stop in any room).
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
-from ..core import Domain, Move, search_trace
+from ..core import BELIEF_ALGORITHMS, Domain, Move, search_trace
 from .base import SolveOptions
 
 KIND = "vacuum"
@@ -129,9 +130,87 @@ def heuristic_infos() -> list[dict[str, Any]]:
     return [dict(item) for item in VACUUM_HEURISTICS]
 
 
-def make_vacuum_domain(start_state: VacuumState) -> Domain:
+def results_vacuum_erratic(state: VacuumState, move: Move) -> list[VacuumState]:
+    """Erratic Vacuum World (AIMA mục 4.3): hút phòng bẩn có thể hút sạch thêm phòng kề bên; hút phòng sạch có thể làm bẩn lại."""
+    robot = state[0]
+    rooms = room_count(state)
+    if move in ("Trái", "Phải"):
+        return [result_vacuum(state, move)]
+    if move == "Hút bụi":
+        dirt = list(state[1:])
+        outcomes: list[VacuumState] = []
+        if dirt[robot]:
+            clean_cur = list(dirt)
+            clean_cur[robot] = False
+            outcomes.append((robot, *clean_cur))
+            # Erratic: hút sạch thêm 1 phòng kề bên nếu đang bẩn (với 2 phòng là cả hai phòng sạch).
+            neighbors = [idx for idx in (robot - 1, robot + 1) if 0 <= idx < rooms and clean_cur[idx]]
+            if neighbors:
+                clean_adj = list(clean_cur)
+                clean_adj[neighbors[0]] = False
+                outcomes.append((robot, *clean_adj))
+        else:
+            outcomes.append(state)
+            dirty_cur = list(dirt)
+            dirty_cur[robot] = True
+            outcomes.append((robot, *dirty_cur))
+        return list(dict.fromkeys(outcomes))
+    raise ValueError(f"Hành động không hợp lệ: {move!r}")
+
+
+def percept_vacuum(state: VacuumState) -> tuple[int, bool]:
+    """Cảm biến cục bộ: chỉ biết robot đang ở phòng nào và phòng đó có bẩn không."""
+    robot = state[0]
+    return (robot, bool(state[1 + robot]))
+
+
+def format_vacuum_percept(percept: tuple[int, bool]) -> str:
+    pos, is_dirty = percept
+    return f"({ROOM_NAMES[pos]}, {'Bẩn' if is_dirty else 'Sạch'})"
+
+
+def format_vacuum_state_short(state: VacuumState) -> str:
+    pos = ROOM_NAMES[state[0]]
+    dirt = " ".join(f"{ROOM_NAMES[i]}:{'B' if d else 'S'}" for i, d in enumerate(state[1:]))
+    return f"({pos} | {dirt})"
+
+
+def make_vacuum_belief(start_state: VacuumState, belief_mode: str) -> tuple[VacuumState, ...]:
+    """Dựng tập niềm tin ban đầu cho Vacuum: 'all' (tất cả) hoặc 'obs_current' (khớp cảm biến hiện tại)."""
+    rooms = room_count(start_state)
+    if belief_mode == "obs_current":
+        target_p = percept_vacuum(start_state)
+        states: list[VacuumState] = []
+        robot = start_state[0]
+        for mask in range(2 ** rooms):
+            dirt = [bool((mask >> i) & 1) for i in range(rooms)]
+            cand = (robot, *dirt)
+            if percept_vacuum(cand) == target_p:
+                states.append(cand)
+        return tuple(states)
+    if rooms > 3:
+        raise ValueError("Tập niềm tin 'all' chỉ hỗ trợ tối đa 3 phòng (24 trạng thái). Hãy chọn 2–3 phòng hoặc chế độ 'obs_current'.")
+    return tuple(
+        (robot, *[bool((mask >> i) & 1) for i in range(rooms)])
+        for robot in range(rooms)
+        for mask in range(2 ** rooms)
+    )
+
+
+def make_vacuum_domain(start_state: VacuumState, *, initial_belief: tuple[VacuumState, ...] | None = None) -> Domain:
     """Build the trace domain for one vacuum-world instance."""
     rooms = room_count(start_state)
+
+    def random_state(rng: random.Random) -> VacuumState:
+        non_clean = [
+            tuple(bits)
+            for mask in range(1, 2 ** rooms)
+            for bits in [[bool((mask >> i) & 1) for i in range(rooms)]]
+        ]
+        robot = rng.randrange(rooms)
+        dirt = rng.choice(non_clean)
+        return (robot, *dirt)
+
     return Domain(
         kind="vacuum",
         start_state=start_state,
@@ -155,6 +234,14 @@ def make_vacuum_domain(start_state: VacuumState) -> Domain:
         heuristics={"dirty": h_dirty, "dirty_travel": h_dirty_travel},
         heuristic_info={item["id"]: item for item in VACUUM_HEURISTICS},
         default_heuristic="dirty",
+        get_results=results_vacuum_erratic,
+        random_state=random_state,
+        belief_get_moves=actions_vacuum,
+        belief_apply_move=result_vacuum,
+        percept_fn=percept_vacuum,
+        percept_label=format_vacuum_percept,
+        belief_state_label=format_vacuum_state_short,
+        initial_belief=initial_belief,
     )
 
 
@@ -226,8 +313,15 @@ presets = vacuum_presets
 
 def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
     """Chạy thuật toán trên một đề Vacuum (``start_state`` = {robot, dirt})."""
-    domain = make_vacuum_domain(validate_vacuum_state(payload.get("start_state")))
-    return search_trace(
+    start = validate_vacuum_state(payload.get("start_state"))
+    initial_belief = None
+    extra_meta: dict[str, Any] = {}
+    if options.algorithm in BELIEF_ALGORITHMS:
+        mode = options.belief_mode if options.belief_mode in ("all", "obs_current") else "all"
+        initial_belief = make_vacuum_belief(start, mode)
+        extra_meta = {"belief_mode": mode, "sensor_mode": "pos_dirt"}
+    domain = make_vacuum_domain(start, initial_belief=initial_belief)
+    res = search_trace(
         domain,
         algorithm=options.algorithm,
         graph_search=options.graph_search,
@@ -239,4 +333,9 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
         sa_t0=options.sa_t0,
         sa_alpha=options.sa_alpha,
         sa_seed=options.sa_seed,
+        beam_k=options.beam_k,
+        beam_seed=options.beam_seed,
     )
+    if extra_meta:
+        res.update(extra_meta)
+    return res

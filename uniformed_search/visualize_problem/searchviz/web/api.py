@@ -14,10 +14,16 @@ from typing import Any
 
 from ..core import (
     ALGORITHMS,
+    BELIEF_ALGORITHMS,
+    DEFAULT_AND_OR_MAX_DEPTH,
+    DEFAULT_BEAM_K,
+    DEFAULT_BEAM_SEED,
+    DEFAULT_BELIEF_MAX_DEPTH,
     DEFAULT_DEPTH_LIMIT,
     DEFAULT_SA_ALPHA,
     DEFAULT_SA_SEED,
     DEFAULT_SA_T0,
+    MAX_BEAM_K,
     MAX_DEPTH_LIMIT,
     get_source_lines,
 )
@@ -52,6 +58,17 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
     algorithm = payload.get("algorithm", "bfs")
     if algorithm not in ALGORITHMS:
         raise ValueError(f"Tham số 'algorithm' phải thuộc {ALGORITHMS}.")
+    default_depth = (
+        DEFAULT_AND_OR_MAX_DEPTH if algorithm == "and_or"
+        else DEFAULT_BELIEF_MAX_DEPTH if algorithm in BELIEF_ALGORITHMS
+        else DEFAULT_DEPTH_LIMIT
+    )
+    belief_mode = payload.get("belief_mode", "all")
+    if not isinstance(belief_mode, str) or belief_mode not in ("all", "obs_current", "diff_blank", "same_blank", "three_boards", "current"):
+        raise ValueError("Tham số 'belief_mode' không hợp lệ.")
+    sensor_mode = payload.get("sensor_mode", "default")
+    if not isinstance(sensor_mode, str) or sensor_mode not in ("default", "blank", "blank_right"):
+        raise ValueError("Tham số 'sensor_mode' không hợp lệ.")
     options = SolveOptions(
         algorithm=algorithm,
         graph_search=parse_bool(payload.get("graph_search"), "graph_search", True),
@@ -59,11 +76,15 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
         max_nodes=parse_int(payload.get("max_nodes"), "max_nodes", 300, 1, 3000),
         force_run=parse_bool(payload.get("force_run"), "force_run", False),
         edits=payload.get("program"),
-        depth_limit=parse_int(payload.get("depth_limit"), "depth_limit", DEFAULT_DEPTH_LIMIT, 0, MAX_DEPTH_LIMIT),
+        depth_limit=parse_int(payload.get("depth_limit"), "depth_limit", default_depth, 0, MAX_DEPTH_LIMIT),
         heuristic=_parse_heuristic(payload.get("heuristic")),
         sa_t0=parse_float(payload.get("sa_t0"), "sa_t0", DEFAULT_SA_T0, 0.01, 1000.0),
         sa_alpha=parse_float(payload.get("sa_alpha"), "sa_alpha", DEFAULT_SA_ALPHA, 0.5, 0.9999),
         sa_seed=parse_int(payload.get("sa_seed"), "sa_seed", DEFAULT_SA_SEED, 0, 999_999),
+        beam_k=parse_int(payload.get("beam_k"), "beam_k", DEFAULT_BEAM_K, 1, MAX_BEAM_K),
+        beam_seed=parse_int(payload.get("beam_seed"), "beam_seed", DEFAULT_BEAM_SEED, 0, 999_999),
+        belief_mode=belief_mode,
+        sensor_mode=sensor_mode,
     )
     return PROBLEMS[problem_kind].solve(payload, options)
 

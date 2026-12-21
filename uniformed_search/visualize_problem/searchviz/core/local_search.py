@@ -24,6 +24,8 @@ from typing import Any
 
 from .informed import _Halt, heuristic_meta, pack_lines, resolve_heuristic
 from .models import (
+    DEFAULT_BEAM_K,
+    DEFAULT_BEAM_SEED,
     DEFAULT_SA_ALPHA,
     DEFAULT_SA_MIN_TEMP,
     DEFAULT_SA_SEED,
@@ -67,6 +69,20 @@ def local_search_lines(algorithm: str) -> list[dict[str, Any]]:
             ("accept_good", "if ΔE > 0: current = next   # tốt hơn → nhận luôn", 2),
             ("accept_prob", "else: nhận next với xác suất p = e^(ΔE / T)", 2),
             ("return_end", "return current", 1),
+        ]
+        return pack_lines(spec)
+    if algorithm == "local_beam":
+        spec = [
+            ("def", "def Local_Beam_Search(problem, k):   # VALUE(s) = -h(s), giữ k trạng thái tốt nhất", 0),
+            ("init_beam", "beam = khởi tạo k trạng thái ngẫu nhiên", 1),
+            ("check_init", "if có node trong beam là đích: return solution(node)", 1),
+            ("for_step", "for step = 1 to max_steps:", 1),
+            ("init_succ", "successors = []   # gom láng giềng của cả k trạng thái", 2),
+            ("for_beam", "for node in beam: for move in actions(node):", 2),
+            ("make_child", "child = child_node(node, move)   # bỏ qua nếu trùng trong lượt", 3),
+            ("check_goal", "if is_goal(child): return solution(child)", 3),
+            ("select_k", "beam = top k node có VALUE cao nhất trong successors", 2),
+            ("return_end", "return best(beam)", 1),
         ]
         return pack_lines(spec)
     raise ValueError(f"Thuật toán Local Search không hợp lệ: {algorithm!r}")
@@ -669,6 +685,286 @@ class SimulatedAnnealingTrace(_LocalSearchBase):
         )
 
 
+class LocalBeamTrace(_LocalSearchBase):
+    """Ghi vết từng bước cho Local Beam Search (giữ k trạng thái song song, tất định theo ``seed``)."""
+
+    def __init__(
+        self,
+        domain: Domain,
+        heuristic: str,
+        max_nodes: int,
+        source_lines: list[dict[str, Any]],
+        *,
+        beam_k: int = DEFAULT_BEAM_K,
+        beam_seed: int = DEFAULT_BEAM_SEED,
+    ) -> None:
+        super().__init__(domain, "local_beam", heuristic, max_nodes, source_lines)
+        self.beam_k = beam_k
+        self.beam_seed = beam_seed
+        self.rng = random.Random(beam_seed)
+        self.beam: list[Node] = []
+        self.candidates: list[dict[str, Any]] = []
+        self.step_num = 0
+        self.metrics["beam_selected"] = 0
+
+    def current_ids(self) -> list[int]:
+        return [node.node_id for node in self.beam]
+
+    def _stats(self) -> tuple[int, float, int]:
+        if not self.beam:
+            return 0, 0.0, 0
+        vals = [int(self.nodes[n.node_id]["value"]) for n in self.beam]
+        return max(vals), round(sum(vals) / len(vals), 2), min(vals)
+
+    def build_panel(self) -> dict[str, Any]:
+        best_v, mean_v, worst_v = self._stats()
+        return {
+            "kind": "local_beam",
+            "step": self.step_num,
+            "k": self.beam_k,
+            "seed": self.beam_seed,
+            "beam": [
+                {
+                    "id": n.node_id,
+                    "value": self.nodes[n.node_id]["value"],
+                    "h": self.nodes[n.node_id]["h"],
+                }
+                for n in self.beam
+            ],
+            "candidates": [dict(c) for c in self.candidates],
+            "value": best_v,
+            "mean_value": mean_v,
+            "worst_value": worst_v,
+            "h": -best_v,
+        }
+
+    def _make_initial_node(self, state: Any) -> Node:
+        nid = self.next_id
+        self.next_id += 1
+        node = Node(state, None, None, 0, nid)
+        self.metrics["generated"] += 1
+        rec = self.rec.register_node(node, parent_state=None, created_step=len(self.steps))
+        h = int(self.h(state))
+        rec["h"] = h
+        rec["value"] = -h
+        rec["f"] = h
+        rec["local_rejected"] = False
+        return node
+
+    def _init_states(self) -> list[Any]:
+        states: list[Any] = []
+        if self.domain.random_state is not None:
+            seen: set[Any] = set()
+            attempts = 0
+            while len(states) < self.beam_k and attempts < self.beam_k * 30:
+                attempts += 1
+                s = self.domain.random_state(self.rng)
+                if s not in seen:
+                    seen.add(s)
+                    states.append(s)
+        if not states:
+            states = [self.puzzle.start_state]
+        return states
+
+    def run(self) -> None:
+        try:
+            self._search()
+        except _Halt:
+            pass
+
+    def _record_beam(
+        self,
+        event: str,
+        tag: str,
+        message: str,
+        macro: bool,
+        cur_id: int | None,
+        **kw: Any,
+    ) -> int:
+        panel = self.build_panel()
+        self.rec.budget_used += len(panel["beam"]) + len(panel["candidates"]) + 2
+        return self.rec.record_step(
+            event_type=event,
+            code_tag=tag,
+            message=message,
+            is_macro=macro,
+            cur_id=cur_id,
+            extra={"local_panel": panel},
+            **kw,
+        )
+
+    def _search(self) -> None:
+        init_states = self._init_states()
+        self.beam = [self._make_initial_node(s) for s in init_states]
+        self.beam.sort(key=lambda n: (-int(self.nodes[n.node_id]["value"]), n.node_id))
+        self.current = self.beam[0]
+        top_id = self.current.node_id
+        best_v = self.nodes[top_id]["value"]
+        s0 = self._record_beam(
+            "beam_init",
+            "init_beam",
+            f"Khởi tạo beam gồm k = {len(self.beam)} trạng thái ngẫu nhiên (seed = {self.beam_seed}), VALUE tốt nhất = {best_v}.",
+            True,
+            top_id,
+            local_vars={"k": self.beam_k, "seed": self.beam_seed, "best_VALUE": best_v},
+        )
+        for n in self.beam:
+            self.nodes[n.node_id]["resolved_step"] = s0
+
+        for n in self.beam:
+            if is_goal(self.puzzle, n.state):
+                self.current = n
+                sol = solution_node_ids(n)
+                self.status, self.solution_ids = "solved", sol
+                self._record_beam(
+                    "goal_late",
+                    "check_init",
+                    f"Trạng thái khởi tạo #{n.node_id} đã LÀ ĐÍCH (0 bước)!",
+                    True,
+                    n.node_id,
+                    solution_ids=sol,
+                    local_vars={"goal": f"#{n.node_id}", "is_goal": True},
+                )
+                return
+
+        self._record_beam(
+            "check_late",
+            "check_init",
+            f"Chưa có trạng thái đích trong beam ban đầu → bắt đầu lặp sinh láng giềng.",
+            False,
+            top_id,
+            local_vars={"is_goal": False, "beam": len(self.beam)},
+        )
+
+        for step_num in range(1, self.max_nodes + 1):
+            self.halt_if_needed("for_step")
+            self.step_num = step_num
+            self.candidates = []
+            pool: list[tuple[int, int, Node]] = []
+            seen: set[Any] = set()
+            seq = 0
+
+            self._record_beam(
+                "beam_round",
+                "init_succ",
+                f"Vòng {step_num}: gom tất cả láng giềng không trùng từ {len(self.beam)} trạng thái trong beam.",
+                False,
+                self.beam[0].node_id,
+                local_vars={"step": step_num, "beam": len(self.beam), "successors": 0},
+            )
+
+            for cur in self.beam:
+                self.metrics["expanded"] += 1
+                self.metrics["current_depth"] = max(self.metrics["current_depth"], cur.depth)
+                cid = cur.node_id
+                if self.nodes[cid]["expanded_step"] is None:
+                    self.nodes[cid]["expanded_step"] = len(self.steps) - 1
+                moves = self.puzzle.get_moves(cur.state)
+                for move in moves:
+                    nxt_state = self.puzzle.apply_move(cur.state, move)
+                    if nxt_state in seen:
+                        continue
+                    seen.add(nxt_state)
+                    child = self.make_node(cur, move)
+                    nid = child.node_id
+                    val = int(self.nodes[nid]["value"])
+                    h = int(self.nodes[nid]["h"])
+                    self.candidates.append(
+                        {"id": nid, "parent_id": cid, "action": move, "value": val, "h": h, "kept": None}
+                    )
+                    pool.append((val, seq, child))
+                    seq += 1
+                    self._record_beam(
+                        "gen_child",
+                        "make_child",
+                        f"Từ #{cid} đi '{move}' → ứng viên #{nid} có VALUE = {val} (h = {h}).",
+                        False,
+                        cid,
+                        candidate_id=nid,
+                        local_vars={"step": step_num, "from": f"#{cid}", "move": move, "child": f"#{nid}", "VALUE": val},
+                    )
+                    if is_goal(self.puzzle, child.state):
+                        self.current = child
+                        sol = solution_node_ids(child)
+                        self.status, self.solution_ids = "solved", sol
+                        for entry in self.candidates:
+                            entry["kept"] = entry["id"] == nid
+                        self._record_beam(
+                            "goal_late",
+                            "check_goal",
+                            f"Ứng viên #{nid} LÀ ĐÍCH! Dừng sau {step_num} vòng ({len(sol) - 1} bước từ #{sol[0]}).",
+                            True,
+                            nid,
+                            candidate_id=nid,
+                            solution_ids=sol,
+                            local_vars={"step": step_num, "child": f"#{nid}", "is_goal": True},
+                        )
+                        return
+
+            if not pool:
+                self.current = max(self.beam, key=lambda n: int(self.nodes[n.node_id]["value"]))
+                self.status = "local_max"
+                self._record_beam(
+                    "hc_local_max",
+                    "return_end",
+                    f"Không còn láng giềng nào để mở rộng → dừng tại #{self.current.node_id} (VALUE = {self.nodes[self.current.node_id]['value']}).",
+                    True,
+                    self.current.node_id,
+                    local_vars={"best": f"#{self.current.node_id}"},
+                )
+                return
+
+            pool.sort(key=lambda item: (-item[0], item[1]))
+            kept_nodes = [item[2] for item in pool[: self.beam_k]]
+            kept_ids = {n.node_id for n in kept_nodes}
+            dropped_count = len(pool) - len(kept_nodes)
+            self.metrics["rejected_moves"] += dropped_count
+            self.metrics["beam_selected"] += len(kept_nodes)
+
+            for entry in self.candidates:
+                entry["kept"] = entry["id"] in kept_ids
+            self.candidates.sort(key=lambda c: (-c["value"], 0 if c["kept"] else 1, c["id"]))
+
+            for n in self.beam:
+                if n.node_id not in self.rec.explored_order:
+                    self.rec.explored_order.append(n.node_id)
+            for item in pool[self.beam_k :]:
+                self.nodes[item[2].node_id]["local_rejected"] = True
+
+            self.beam = kept_nodes
+            self.current = self.beam[0]
+            best_v, mean_v, worst_v = self._stats()
+            sel_step = self._record_beam(
+                "beam_select",
+                "select_k",
+                f"Vòng {step_num}: giữ top {len(kept_nodes)}/{len(pool)} ứng viên tốt nhất "
+                f"(VALUE: tốt nhất = {best_v}, TB = {mean_v}, thấp nhất = {worst_v}; loại {dropped_count}).",
+                True,
+                self.current.node_id,
+                local_vars={
+                    "step": step_num,
+                    "giữ": len(kept_nodes),
+                    "loại": dropped_count,
+                    "best_VALUE": best_v,
+                },
+            )
+            for item in pool:
+                if self.nodes[item[2].node_id]["resolved_step"] is None:
+                    self.nodes[item[2].node_id]["resolved_step"] = sel_step
+
+        self.current = max(self.beam, key=lambda n: int(self.nodes[n.node_id]["value"]))
+        self.status = "limit_reached"
+        self._record_beam(
+            "limit_reached",
+            "return_end",
+            f"Đã chạy đủ {self.max_nodes} vòng lặp mà chưa đạt đích → trả về trạng thái tốt nhất #{self.current.node_id} "
+            f"(VALUE = {self.nodes[self.current.node_id]['value']}).",
+            True,
+            self.current.node_id,
+            local_vars={"max_nodes": self.max_nodes, "best": f"#{self.current.node_id}"},
+        )
+
+
 def local_search_trace(
     domain: Domain,
     *,
@@ -678,8 +974,10 @@ def local_search_trace(
     sa_t0: float = DEFAULT_SA_T0,
     sa_alpha: float = DEFAULT_SA_ALPHA,
     sa_seed: int = DEFAULT_SA_SEED,
+    beam_k: int = DEFAULT_BEAM_K,
+    beam_seed: int = DEFAULT_BEAM_SEED,
 ) -> dict[str, Any]:
-    """Chạy Hill-Climbing hoặc Simulated Annealing có ghi vết đầy đủ từng bước."""
+    """Chạy Hill-Climbing, Simulated Annealing hoặc Local Beam Search có ghi vết đầy đủ từng bước."""
     source_lines = local_search_lines(algorithm)
     if algorithm == "hill_climbing":
         search: _LocalSearchBase = HillClimbingTrace(domain, heuristic or "", max_nodes, source_lines)
@@ -692,6 +990,15 @@ def local_search_trace(
             t0=sa_t0,
             alpha=sa_alpha,
             seed=sa_seed,
+        )
+    elif algorithm == "local_beam":
+        search = LocalBeamTrace(
+            domain,
+            heuristic or "",
+            max_nodes,
+            source_lines,
+            beam_k=beam_k,
+            beam_seed=beam_seed,
         )
     else:
         raise ValueError(f"Thuật toán Local Search không hợp lệ: {algorithm!r}")
@@ -710,6 +1017,11 @@ def local_search_trace(
             "alpha": sa_alpha,
             "seed": sa_seed,
             "min_temp": DEFAULT_SA_MIN_TEMP,
+        }
+    elif algorithm == "local_beam":
+        extra["beam_config"] = {
+            "k": beam_k,
+            "seed": beam_seed,
         }
     return build_result(
         domain=domain,

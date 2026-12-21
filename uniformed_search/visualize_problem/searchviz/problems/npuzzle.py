@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from ..core import Domain, get_source_lines, search_trace
+from ..core import BELIEF_ALGORITHMS, Domain, get_source_lines, search_trace
 from .base import SolveOptions, parse_int
 
 KIND = "npuzzle"
@@ -367,7 +367,78 @@ def weighted_manhattan(board: Board, target_board: Board) -> int:
     return total
 
 
-def make_npuzzle_domain(start_board: Board, target_board: Board) -> Domain:
+def actions_npuzzle_all(board: Board) -> list[Move]:
+    """Tập hành động toàn phần cho Belief Search: luôn cho phép 4 hướng (đụng tường là giữ nguyên)."""
+    return list(MOVE_ORDER)
+
+
+def result_npuzzle_wall(board: Board, move: Move) -> Board:
+    """Chuyển trạng thái có va tường (đụng biên thì giữ nguyên bảng, giúp thu gọn tập niềm tin)."""
+    if move not in MOVE_DELTAS:
+        raise ValueError(f"Hướng di chuyển không hợp lệ: {move!r}")
+    size = len(board)
+    blank_r, blank_c = find_blank(board)
+    dr, dc = MOVE_DELTAS[move]
+    new_r, new_c = blank_r + dr, blank_c + dc
+    if not (0 <= new_r < size and 0 <= new_c < size):
+        return board
+    grid = [list(row) for row in board]
+    grid[blank_r][blank_c] = grid[new_r][new_c]
+    grid[new_r][new_c] = 0
+    return tuple(tuple(row) for row in grid)
+
+
+def percept_npuzzle_blank(board: Board) -> tuple[int, int]:
+    return find_blank(board)
+
+
+def percept_npuzzle_blank_right(board: Board) -> tuple[int, int, int | None]:
+    r, c = find_blank(board)
+    right = board[r][c + 1] if c < len(board) - 1 else None
+    return (r, c, right)
+
+
+def format_npuzzle_percept(percept: tuple) -> str:
+    if len(percept) == 2:
+        return f"ô trống ({percept[0]}, {percept[1]})"
+    right = "tường" if percept[2] is None else str(percept[2])
+    return f"ô trống ({percept[0]}, {percept[1]}), phải = {right}"
+
+
+def format_npuzzle_board_short(board: Board) -> str:
+    return "[" + " | ".join(" ".join(str(x) for x in row) for row in board) + "]"
+
+
+def make_npuzzle_belief(start_board: Board, target_board: Board, belief_mode: str) -> tuple[Board, ...]:
+    size = len(start_board)
+    if size == 3 and belief_mode == "diff_blank":
+        return (
+            ((1, 2, 3), (4, 5, 6), (7, 0, 8)),
+            ((1, 2, 3), (4, 5, 0), (7, 8, 6)),
+        )
+    if size == 3 and belief_mode == "same_blank":
+        return (
+            ((1, 2, 3), (4, 0, 6), (7, 5, 8)),
+            ((1, 2, 3), (4, 0, 5), (7, 8, 6)),
+        )
+    if size == 3 and belief_mode == "three_boards":
+        return (
+            ((1, 2, 3), (4, 5, 6), (7, 0, 8)),
+            ((1, 2, 3), (4, 5, 0), (7, 8, 6)),
+            ((1, 2, 3), (4, 5, 6), (7, 8, 0)),
+        )
+    moves = actions_npuzzle(start_board)
+    neighbor = result_npuzzle(start_board, moves[0]) if moves else target_board
+    return tuple(dict.fromkeys([start_board, neighbor]))
+
+
+def make_npuzzle_domain(
+    start_board: Board,
+    target_board: Board,
+    *,
+    initial_belief: tuple[Board, ...] | None = None,
+    sensor_mode: str = "blank",
+) -> Domain:
     """Build the trace domain for one n-puzzle instance."""
     if len(start_board) != len(target_board):
         raise ValueError("start_board và target_board phải cùng kích thước.")
@@ -387,6 +458,9 @@ def make_npuzzle_domain(start_board: Board, target_board: Board) -> Domain:
             "blank_from": blank_from,
             "blank_to": list(find_blank(state)),
         }
+
+    def random_state(rng: random.Random) -> Board:
+        return shuffle_solvable(target_board, steps=6, seed=rng.randint(0, 2_000_000_000))
 
     size = len(start_board)
     return Domain(
@@ -413,6 +487,13 @@ def make_npuzzle_domain(start_board: Board, target_board: Board) -> Domain:
         },
         heuristic_info={item["id"]: item for item in NPUZZLE_HEURISTICS},
         default_heuristic="manhattan",
+        random_state=random_state,
+        belief_get_moves=actions_npuzzle_all,
+        belief_apply_move=result_npuzzle_wall,
+        percept_fn=percept_npuzzle_blank_right if sensor_mode == "blank_right" else percept_npuzzle_blank,
+        percept_label=format_npuzzle_percept,
+        belief_state_label=format_npuzzle_board_short,
+        initial_belief=initial_belief,
     )
 
 
@@ -466,8 +547,15 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
     start_board = validate_board(raw_start, expected_size=size)
     target_board = _target_board(payload, size)
 
+    is_belief = options.algorithm in BELIEF_ALGORITHMS
+    belief_mode = options.belief_mode
+    if is_belief and belief_mode not in ("diff_blank", "same_blank", "three_boards", "current"):
+        belief_mode = "diff_blank" if size == 3 else "current"
+    sensor_mode = options.sensor_mode if options.sensor_mode in ("blank", "blank_right") else "blank"
+    initial_belief = make_npuzzle_belief(start_board, target_board, belief_mode) if is_belief else None
+
     solvability = analyze_solvability(start_board, target_board)
-    if not solvability["solvable"] and not options.force_run:
+    if not is_belief and not solvability["solvable"] and not options.force_run:
         return {
             "status": "unsolvable_blocked",
             "problem": KIND,
@@ -488,8 +576,8 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
             "summary": None,
         }
 
-    return search_trace(
-        make_npuzzle_domain(start_board, target_board),
+    res = search_trace(
+        make_npuzzle_domain(start_board, target_board, initial_belief=initial_belief, sensor_mode=sensor_mode),
         algorithm=options.algorithm,
         graph_search=options.graph_search,
         early_goal_test=options.early_goal_test,
@@ -500,7 +588,13 @@ def solve(payload: dict[str, Any], options: SolveOptions) -> dict[str, Any]:
         sa_t0=options.sa_t0,
         sa_alpha=options.sa_alpha,
         sa_seed=options.sa_seed,
+        beam_k=options.beam_k,
+        beam_seed=options.beam_seed,
     )
+    if is_belief:
+        res["belief_mode"] = belief_mode
+        res["sensor_mode"] = sensor_mode
+    return res
 
 
 def shuffle(payload: dict[str, Any]) -> dict[str, Any]:

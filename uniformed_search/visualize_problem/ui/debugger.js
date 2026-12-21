@@ -96,6 +96,31 @@
       test: (s) => s.event_type === "sa_reject",
       why: () => "Simulated Annealing vừa từ chối bước đi xấu hơn",
     },
+    event_beam_select: {
+      label: "Local Beam chọn top k", noValue: true,
+      test: (s) => s.event_type === "beam_select",
+      why: () => "Local Beam vừa lọc và giữ top k ứng viên tốt nhất",
+    },
+    event_ao_and_fail: {
+      label: "AND-OR: nút AND thất bại", noValue: true,
+      test: (s) => s.event_type === "ao_and_fail",
+      why: () => "một nhánh kết quả thất bại nên toàn bộ nút AND thất bại",
+    },
+    event_ao_and_solved: {
+      label: "AND-OR: nút AND giải đủ nhánh", noValue: true,
+      test: (s) => s.event_type === "ao_and_solved",
+      why: () => "mọi nhánh kết quả của nút AND đều đã giải được",
+    },
+    event_belief_shrink: {
+      label: "Belief thu gọn (|b| giảm)", noValue: true,
+      test: (s) => s.event_type === "belief_shrink",
+      why: () => "PREDICT(b, action) vừa thu gọn số trạng thái khả dĩ",
+    },
+    event_po_propagate: {
+      label: "PO-BFS lan truyền ngược lời giải", noValue: true,
+      test: (s) => s.event_type === "po_propagate",
+      why: () => "PO-BFS vừa lan truyền ngược trạng thái solved về belief tổ tiên",
+    },
   };
 
   const state = {
@@ -152,6 +177,137 @@
     const it = algo === "dls_it" || algo === "ids_it";
     const bf = algo === "greedy" || algo === "astar";
     const defs = [];
+
+    if (algo === "sensorless_bfs") {
+      const out = [
+        {
+          label: "Sensorless BFS lấy belief ra theo độ sâu không giảm",
+          tip: "Hàng đợi FIFO đảm bảo tìm được chuỗi hành động ngắn nhất cho tập niềm tin.",
+          check: (step, mem) => {
+            if (step.event_type !== "dequeue") return true;
+            const d = t.nodes[step.cur_id].depth;
+            const ok = mem.lastD === undefined || d >= mem.lastD;
+            mem.bad = ok ? null : `depth=${d} < trước đó (${mem.lastD})`;
+            mem.lastD = d;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "dequeue" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
+
+    if (algo === "po_dfs") {
+      const out = [
+        {
+          label: "Độ sâu path không vượt max_depth",
+          tip: "PO-DFS cắt nhánh ngay khi len(path) >= max_depth.",
+          check: (step, mem) => {
+            const p = step.belief_panel;
+            if (!p || p.path_len === undefined || p.max_depth === undefined) return true;
+            const ok = p.path_len <= p.max_depth;
+            mem.bad = ok ? null : `path_len=${p.path_len} > max_depth=${p.max_depth}`;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "ao_or_call" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
+
+    if (algo === "local_beam") {
+      const out = [
+        {
+          label: "Kích thước beam không bao giờ vượt k",
+          tip: "Local Beam Search luôn chỉ giữ tối đa k trạng thái tốt nhất ở mỗi vòng.",
+          check: (step, mem) => {
+            const k = (step.local_panel && step.local_panel.k) || 3;
+            const ok = step.frontier_ids.length <= k;
+            mem.bad = ok ? null : `beam có ${step.frontier_ids.length} trạng thái > k=${k}`;
+            return ok;
+          },
+        },
+        {
+          label: "Mọi ứng viên được giữ có VALUE ≥ mọi ứng viên bị loại",
+          tip: "Bước select_k luôn chọn đúng top k ứng viên có VALUE cao nhất.",
+          check: (step, mem) => {
+            if (step.event_type !== "beam_select") return true;
+            const cands = (step.local_panel && step.local_panel.candidates) || [];
+            const kept = cands.filter((c) => c.kept === true);
+            const drop = cands.filter((c) => c.kept === false);
+            if (!kept.length || !drop.length) return true;
+            const minKept = Math.min(...kept.map((c) => c.value));
+            const maxDrop = Math.max(...drop.map((c) => c.value));
+            const ok = minKept >= maxDrop;
+            mem.bad = ok ? null : `giữ VALUE=${minKept} < loại VALUE=${maxDrop}`;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "beam_select" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
+
+    if (algo === "and_or") {
+      const out = [
+        {
+          label: "Nút AND chỉ thành công khi MỌI nhánh kết quả đều solved",
+          tip: "Đúng bản chất AND-OR: một nhánh thất bại là toàn bộ hành động thất bại.",
+          check: (step, mem) => {
+            if (step.event_type !== "ao_and_solved") return true;
+            const outcomes = (step.and_or_panel && step.and_or_panel.outcomes) || [];
+            const bad = outcomes.find((o) => o.status !== "solved");
+            mem.bad = bad ? `nhánh #${bad.id} chưa solved (${bad.status})` : null;
+            return !bad;
+          },
+        },
+        {
+          label: "Độ sâu đường đi không vượt max_depth",
+          tip: "OR_Search dừng ngay khi len(path) >= max_depth để tránh đệ quy vô hạn.",
+          check: (step, mem) => {
+            const p = step.and_or_panel;
+            if (!p || p.max_depth === undefined) return true;
+            const ok = p.path_len <= p.max_depth;
+            mem.bad = ok ? null : `path_len=${p.path_len} > max_depth=${p.max_depth}`;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "ao_or_call" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
 
     if (algo === "hill_climbing") {
       const out = [
@@ -721,6 +877,8 @@
     const boundary = new Set([
       "gen_child", "dequeue", "goal_init", "goal_early", "goal_late", "failure", "limit_reached", "ids_iter", "cutoff_result",
       "hc_move", "hc_local_max", "sa_accept", "sa_accept_worse", "sa_reject", "sa_cooled",
+      "beam_round", "beam_select", "ao_or_call", "ao_goal", "ao_and_fail", "ao_and_solved",
+      "belief_shrink", "po_propagate",
     ]);
     let i = host().getStep() + 1;
     while (i < t.steps.length - 1 && !boundary.has(t.steps[i].event_type)) i += 1;

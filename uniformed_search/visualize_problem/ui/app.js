@@ -79,6 +79,20 @@
     sa_accept: { text: "ΔE > 0 → NHẬN LUÔN", cls: "pill-emerald" },
     sa_accept_worse: { text: "CHẤP NHẬN BƯỚC XẤU (u < p)", cls: "pill-amber" },
     sa_reject: { text: "TỪ CHỐI BƯỚC XẤU (u ≥ p)", cls: "pill-rose" },
+    beam_init: { text: "KHỞI TẠO k TRẠNG THÁI", cls: "pill-indigo" },
+    beam_round: { text: "VÒNG SINH LÁNG GIỀNG", cls: "pill-sky" },
+    beam_select: { text: "CHỌN TOP k TỐT NHẤT", cls: "pill-emerald" },
+    ao_or_call: { text: "GỌI OR_Search", cls: "pill-indigo" },
+    ao_goal: { text: "NHÁNH ĐẠT ĐÍCH", cls: "pill-emerald" },
+    ao_try_action: { text: "TẠO NÚT AND", cls: "pill-violet" },
+    ao_or_solved: { text: "OR GIẢI ĐƯỢC", cls: "pill-emerald" },
+    ao_or_fail: { text: "OR THẤT BẠI", cls: "pill-rose" },
+    ao_and_call: { text: "GỌI AND_Search", cls: "pill-violet" },
+    ao_and_branch: { text: "XÉT NHÁNH KẾT QUẢ", cls: "pill-amber" },
+    ao_and_fail: { text: "AND THẤT BẠI", cls: "pill-rose" },
+    ao_and_solved: { text: "AND GIẢI ĐỦ NHÁNH", cls: "pill-emerald" },
+    belief_shrink: { text: "THU GỌN TẬP NIỀM TIN", cls: "pill-emerald" },
+    po_propagate: { text: "LAN TRUYỀN NGƯỢC LỜI GIẢI", cls: "pill-emerald" },
   };
 
   const IT_BADGES = {
@@ -134,13 +148,25 @@
   const isBF = (algorithm) => algorithm === "greedy" || algorithm === "astar";
   const isRbfs = (algorithm) => algorithm === "rbfs";
   const isInf = (algorithm) => isBF(algorithm) || isRbfs(algorithm);
-  const isLocal = (algorithm) => algorithm === "hill_climbing" || algorithm === "simulated_annealing";
+  const isLocal = (algorithm) => algorithm === "hill_climbing" || algorithm === "simulated_annealing" || algorithm === "local_beam";
+  const isBeam = (algorithm) => algorithm === "local_beam";
+  const isAndOr = (algorithm) => algorithm === "and_or";
+  const isSensorless = (algorithm) => algorithm === "sensorless_bfs" || algorithm === "sensorless_dfs";
+  const isPo = (algorithm) => algorithm === "po_bfs" || algorithm === "po_dfs";
+  const isBelief = (algorithm) => isSensorless(algorithm) || isPo(algorithm);
   const usesHeuristic = (algorithm) => isInf(algorithm) || isLocal(algorithm);
 
   function badgeFor(ev, algorithm) {
     const base = EVENT_BADGES[ev] || { text: ev.toUpperCase(), cls: "pill-neutral" };
     if (isLocal(algorithm) && LOCAL_BADGES[ev]) {
-      return { ...base, text: algorithm === "simulated_annealing" && ev === "gen_child" ? "CHỌN NGẪU NHIÊN next" : LOCAL_BADGES[ev] };
+      return {
+        ...base,
+        text: algorithm === "simulated_annealing" && ev === "gen_child"
+          ? "CHỌN NGẪU NHIÊN next"
+          : algorithm === "local_beam" && ev === "gen_child"
+          ? "SINH ỨNG VIÊN BEAM"
+          : LOCAL_BADGES[ev],
+      };
     }
     if (isRec(algorithm) && REC_BADGES[ev]) return { ...base, text: REC_BADGES[ev] };
     if (isIt(algorithm) && IT_BADGES[ev]) return { ...base, text: IT_BADGES[ev] };
@@ -200,6 +226,60 @@
     explored: "quỹ đạo các trạng thái current đã đi qua",
     frontierTitle: "Bộ nhớ (O(1))",
   };
+  const BEAM_LABELS = {
+    kind: "tập k trạng thái tốt nhất song song (beam)",
+    out: "VALUE cao nhất",
+    in: "giữ top k sau mỗi vòng",
+    container: "Beam",
+    next: "tốt nhất",
+    explored: "các trạng thái đã bị thay khỏi beam",
+    frontierTitle: "Kích thước beam",
+  };
+  const AND_OR_LABELS = {
+    kind: "ngăn xếp lời gọi OR / AND",
+    out: "đáy = gốc",
+    in: "gọi / trả về ở ĐỈNH ▶",
+    container: "Ngăn xếp AND-OR",
+    next: "Đang xét",
+    explored: "các lời gọi OR / AND đã trả về",
+    frontierTitle: "Ngăn xếp sâu nhất",
+  };
+  const SENSORLESS_BFS_LABELS = {
+    kind: "hàng đợi FIFO các tập niềm tin (belief)",
+    out: "◀ pop ở ĐẦU",
+    in: "enqueue belief mới ▶",
+    container: "Hàng đợi belief",
+    next: "Ra tiếp",
+    explored: "các tập niềm tin đã xét",
+    frontierTitle: "Hàng đợi belief dài nhất",
+  };
+  const SENSORLESS_DFS_LABELS = {
+    kind: "ngăn xếp LIFO các tập niềm tin (belief)",
+    out: "đáy",
+    in: "push / pop ở ĐỈNH ▶",
+    container: "Ngăn xếp belief",
+    next: "Pop tiếp",
+    explored: "các tập niềm tin đã xét",
+    frontierTitle: "Ngăn xếp belief dài nhất",
+  };
+  const PO_BFS_LABELS = {
+    kind: "hàng đợi BFS các belief (kèm lan truyền ngược)",
+    out: "◀ pop ở ĐẦU",
+    in: "thêm nhóm cảm biến ▶",
+    container: "Hàng đợi belief",
+    next: "Ra tiếp",
+    explored: "các belief đã mở rộng",
+    frontierTitle: "Hàng đợi belief dài nhất",
+  };
+  const PO_DFS_LABELS = {
+    kind: "ngăn xếp lời gọi OR / AND theo cảm biến",
+    out: "đáy = gốc",
+    in: "gọi / trả về ở ĐỈNH ▶",
+    container: "Ngăn xếp PO-DFS",
+    next: "Đang xét",
+    explored: "các lời gọi OR / AND đã trả về",
+    frontierTitle: "Ngăn xếp sâu nhất",
+  };
   const ALGO_LABELS = {
     bfs: { name: "BFS", kind: "hàng đợi FIFO", out: "◀ pop ở ĐẦU", in: "enqueue ở CUỐI ▶", container: "Hàng đợi", next: "Ra tiếp" },
     dfs: { name: "DFS", kind: "ngăn xếp LIFO", out: "đáy", in: "push & pop ở ĐỈNH ▶", container: "Ngăn xếp", next: "Pop tiếp" },
@@ -217,6 +297,12 @@
     rbfs: { name: "RBFS", ...RBFS_LABELS },
     hill_climbing: { name: "Hill-Climbing", ...LOCAL_LABELS },
     simulated_annealing: { name: "Simulated Annealing", ...LOCAL_LABELS },
+    local_beam: { name: "Local Beam", ...BEAM_LABELS },
+    and_or: { name: "AND-OR", ...AND_OR_LABELS },
+    sensorless_bfs: { name: "Sensorless BFS", ...SENSORLESS_BFS_LABELS },
+    sensorless_dfs: { name: "Sensorless DFS", ...SENSORLESS_DFS_LABELS },
+    po_bfs: { name: "PO-BFS", ...PO_BFS_LABELS },
+    po_dfs: { name: "PO-DFS", ...PO_DFS_LABELS },
   };
 
   const state = {
@@ -257,7 +343,7 @@
       renderStep();
     },
     predictActive: () => state.predict.enabled,
-    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm) || isLocal(state.algorithm),
+    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm) || isLocal(state.algorithm) || isAndOr(state.algorithm) || isBelief(state.algorithm),
     rerun: () => runSearch(false),
     solveOriginal: () => apiJson("/api/solve", { method: "POST", body: JSON.stringify(buildPayload(true)) }),
   };
@@ -287,6 +373,11 @@
     recOptionNote: document.getElementById("recOptionNote"),
     depthLimitBlock: document.getElementById("depthLimitBlock"),
     depthLimitInput: document.getElementById("depthLimitInput"),
+    depthLimitHint: document.getElementById("depthLimitHint"),
+    beamOptionsBlock: document.getElementById("beamOptionsBlock"),
+    beamKInput: document.getElementById("beamKInput"),
+    beamSeedInput: document.getElementById("beamSeedInput"),
+    beamRandSeedBtn: document.getElementById("beamRandSeedBtn"),
     graphSearchLabel: document.getElementById("graphSearchLabel"),
     graphSearchHint: document.getElementById("graphSearchHint"),
     kpiMaxFrontierLabel: document.getElementById("kpiMaxFrontierLabel"),
@@ -308,7 +399,29 @@
     localChartWrap: document.getElementById("localChartWrap"),
     localChartSvg: document.getElementById("localChartSvg"),
     localChartLegend: document.getElementById("localChartLegend"),
+    localPrimaryLegend: document.getElementById("localPrimaryLegend"),
+    localMeanLegend: document.getElementById("localMeanLegend"),
     localTempLegend: document.getElementById("localTempLegend"),
+    andOrBlock: document.getElementById("andOrBlock"),
+    andOrTitle: document.getElementById("andOrTitle"),
+    andOrKind: document.getElementById("andOrKind"),
+    andOrCountBadge: document.getElementById("andOrCountBadge"),
+    andOrInfo: document.getElementById("andOrInfo"),
+    andOrList: document.getElementById("andOrList"),
+    andOrPlanBox: document.getElementById("andOrPlanBox"),
+    beliefBlock: document.getElementById("beliefBlock"),
+    beliefTitle: document.getElementById("beliefTitle"),
+    beliefKind: document.getElementById("beliefKind"),
+    beliefCountBadge: document.getElementById("beliefCountBadge"),
+    beliefInfo: document.getElementById("beliefInfo"),
+    beliefPerceptGroups: document.getElementById("beliefPerceptGroups"),
+    beliefTransWrap: document.getElementById("beliefTransWrap"),
+    beliefPlanBox: document.getElementById("beliefPlanBox"),
+    beliefOptionsBlock: document.getElementById("beliefOptionsBlock"),
+    beliefModeSelect: document.getElementById("beliefModeSelect"),
+    sensorModeWrap: document.getElementById("sensorModeWrap"),
+    sensorModeSelect: document.getElementById("sensorModeSelect"),
+    legendAndNode: document.getElementById("legendAndNode"),
     saOptionsBlock: document.getElementById("saOptionsBlock"),
     saT0Input: document.getElementById("saT0Input"),
     saAlphaInput: document.getElementById("saAlphaInput"),
@@ -643,8 +756,69 @@
     });
   }
 
+  function isBeliefState(st) {
+    return Boolean(st && typeof st === "object" && !Array.isArray(st) && st.kind === "belief");
+  }
+
+  function renderBelief(container, belief, opts = {}) {
+    container.innerHTML = "";
+    container.classList.remove("puzzle-board-empty", "board-popped", "board-new", "board-dup", "board-goal", "vac-board", "size-2", "size-3", "size-4");
+    container.classList.add("belief-board-box");
+    container.style.gridTemplateColumns = "";
+    if (opts.boardCls) container.classList.add(opts.boardCls);
+
+    const head = document.createElement("div");
+    head.className = "belief-board-head";
+    const cnt = document.createElement("span");
+    cnt.textContent = `|b| = ${belief.count}`;
+    head.appendChild(cnt);
+    if (belief.percept) {
+      const p = document.createElement("span");
+      p.className = "mono-pill pill-violet";
+      p.textContent = belief.percept;
+      head.appendChild(p);
+    } else if (belief.goal_count > 0) {
+      const g = document.createElement("span");
+      g.className = "mono-pill pill-emerald";
+      g.textContent = `${belief.goal_count}/${belief.count} đích`;
+      head.appendChild(g);
+    }
+    container.appendChild(head);
+
+    const grid = document.createElement("div");
+    grid.className = "belief-grid";
+    const MAX_SHOW = 8;
+    const states = belief.states || [];
+    const flags = belief.goal_flags || [];
+    const shown = states.slice(0, MAX_SHOW);
+    shown.forEach((s, idx) => {
+      if (Array.isArray(s)) {
+        const mw = document.createElement("div");
+        mw.className = "belief-mini-wrap" + (flags[idx] ? " is-goal" : "");
+        mw.appendChild(buildMiniMatrix(s));
+        grid.appendChild(mw);
+      } else {
+        const chip = document.createElement("span");
+        chip.className = "belief-vac-chip" + (flags[idx] ? " is-goal" : "");
+        const pos = ROOM_NAMES[s.robot] || s.robot;
+        const rooms = s.dirt.map((d, i) => `${ROOM_NAMES[i]}:${d ? "🟤" : "✨"}`).join(" ");
+        chip.textContent = `${pos} ${rooms}`;
+        grid.appendChild(chip);
+      }
+    });
+    if (states.length > MAX_SHOW) {
+      const more = document.createElement("span");
+      more.className = "belief-more-chip";
+      more.textContent = `+${states.length - MAX_SHOW}`;
+      grid.appendChild(more);
+    }
+    container.appendChild(grid);
+  }
+
   function renderState(container, st, opts = {}) {
-    if (st && !Array.isArray(st)) {
+    if (isBeliefState(st)) {
+      renderBelief(container, st, opts);
+    } else if (st && !Array.isArray(st)) {
       renderVacuum(container, st, opts);
     } else {
       renderBoard(container, st, opts);
@@ -724,7 +898,38 @@
     return wrap;
   }
 
+  function buildMiniBelief(belief) {
+    const wrap = document.createElement("div");
+    wrap.className = "mini-board-cell vac";
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.alignItems = "center";
+    wrap.style.gap = "2px";
+    wrap.style.padding = "4px 6px";
+    const big = document.createElement("span");
+    big.style.fontWeight = "800";
+    big.style.fontSize = "12px";
+    big.style.fontFamily = "var(--font-mono)";
+    big.textContent = `|b|=${belief.count}`;
+    wrap.appendChild(big);
+    if (belief.percept) {
+      const sub = document.createElement("span");
+      sub.style.fontSize = "9px";
+      sub.style.color = "#6d28d9";
+      sub.textContent = belief.percept;
+      wrap.appendChild(sub);
+    } else if (belief.goal_count > 0) {
+      const sub = document.createElement("span");
+      sub.style.fontSize = "9px";
+      sub.style.color = "var(--emerald)";
+      sub.textContent = `${belief.goal_count} đích`;
+      wrap.appendChild(sub);
+    }
+    return wrap;
+  }
+
   function buildMiniBoard(st) {
+    if (isBeliefState(st)) return buildMiniBelief(st);
     return Array.isArray(st) ? buildMiniMatrix(st) : buildMiniVacuum(st);
   }
 
@@ -944,12 +1149,55 @@
   function renderFrontierStrip(step, nodes, algorithm) {
     const labels = ALGO_LABELS[algorithm] || ALGO_LABELS.bfs;
     const local = isLocal(algorithm);
+    const beam = isBeam(algorithm);
+    const andOr = isAndOr(algorithm);
     const rbfs = isRbfs(algorithm);
     const bf = isBF(algorithm);
     const rec = isRec(algorithm) || rbfs;
     const dfs = algorithm === "dfs" || rec || isIt(algorithm);
     const cost = isUcs(algorithm);
     const ev = step.event_type;
+    if (andOr) {
+      const ids = step.frontier_ids;
+      renderCardStrip(els.frontierList, ids, nodes, {
+        head: 4,
+        tail: 6,
+        emptyText: "Ngăn xếp lời gọi AND-OR đang rỗng.",
+        labelFor: (i) => {
+          const n = nodes[ids[i]];
+          return n.node_kind === "and" ? `AND '${n.action}'` : `OR #${n.id}`;
+        },
+        optsFor: (id, i) => {
+          const n = nodes[id];
+          if (i === ids.length - 1) {
+            return {
+              cls: n.node_kind === "and" ? "card-front" : "card-new",
+              tag: { text: n.node_kind === "and" ? "AND" : "OR", cls: n.node_kind === "and" ? "pill-violet" : "pill-indigo" },
+              highlight: true,
+            };
+          }
+          return n.node_kind === "and" ? { tag: { text: "AND", cls: "pill-violet" } } : {};
+        },
+      });
+      return;
+    }
+    if (beam) {
+      const ids = step.frontier_ids;
+      renderCardStrip(els.frontierList, ids, nodes, {
+        head: 6,
+        tail: 4,
+        emptyText: "Beam đang rỗng.",
+        labelFor: (i) => infoLabel(nodes[ids[i]], algorithm),
+        optsFor: (id, i) => {
+          if (ev === "goal_late" && id === step.cur_id) return { cls: "card-new", tag: { text: "ĐÍCH!", cls: "pill-emerald" }, highlight: true };
+          if (ev === "beam_select") return { cls: "card-new", tag: { text: `#${i + 1} GIỮ`, cls: "pill-emerald" }, highlight: i === 0 };
+          if (ev === "beam_init") return { cls: "card-front", tag: { text: `k=${i + 1}`, cls: "pill-indigo" } };
+          if (i === 0) return { cls: "card-front", tag: { text: "TỐT NHẤT", cls: "pill-amber" } };
+          return { tag: { text: `hạng ${i + 1}`, cls: "pill-sky" } };
+        },
+      });
+      return;
+    }
     if (local) {
       const ids = step.frontier_ids;
       renderCardStrip(els.frontierList, ids, nodes, {
@@ -1057,9 +1305,11 @@
   function renderExploredStrip(step, nodes, cfg, algorithm) {
     const ev = step.event_type;
     const local = isLocal(algorithm);
+    const beam = isBeam(algorithm);
+    const andOr = isAndOr(algorithm);
     const rbfs = isRbfs(algorithm);
     const bf = isBF(algorithm);
-    const stack = isRec(algorithm) || rbfs;
+    const stack = isRec(algorithm) || rbfs || andOr;
     const newId = ev === "explore" || (bf && ev === "check_late") ? step.cur_id : null;
     const dupId = ev === "skip_explored" ? step.collision_id : null;
     const ids = step.explored_ids;
@@ -1068,8 +1318,12 @@
       tail: EXPLORED_TAIL,
       cost: isUcs(algorithm),
       labelFor: bf || rbfs || local ? (i) => infoLabel(nodes[ids[i]], algorithm, rbfs ? step : null) : null,
-      emptyText: local
+      emptyText: beam
+        ? "Chưa vòng nào loại trạng thái."
+        : local
         ? "Chưa di chuyển khỏi trạng thái xuất phát."
+        : andOr
+        ? "Chưa có nút OR/AND nào hoàn tất."
         : rbfs
         ? "Chưa nhánh nào phải quay lui."
         : isRec(algorithm)
@@ -1078,9 +1332,19 @@
         ? "Chưa nút nào được mở rộng."
         : cfg.graph_search ? "Chưa có trạng thái nào được mở rộng xong." : "Tree Search: không có tập explored!",
       optsFor: (id, i) => {
+        if (beam) {
+          return ev === "beam_select" ? { cls: "card-stale" } : {};
+        }
         if (local) {
           if (i === ids.length - 1 && ["hc_move", "sa_accept", "sa_accept_worse"].includes(ev)) {
             return { cls: "card-new", tag: { text: "VỪA RỜI", cls: "pill-sky" }, highlight: true };
+          }
+          return {};
+        }
+        if (andOr) {
+          if (id === step.cur_id && ["ao_or_solved", "ao_or_fail", "ao_and_solved", "ao_and_fail"].includes(ev)) {
+            const ok = ev.endsWith("solved");
+            return { cls: ok ? "card-new" : "card-stale", tag: { text: ok ? "SOLVED" : "FAIL", cls: ok ? "pill-emerald" : "pill-rose" }, highlight: true };
           }
           return {};
         }
@@ -1196,6 +1460,7 @@
     const steps = trace.steps || [];
     if (!steps.length) return;
     const isSa = trace.algorithm === "simulated_annealing";
+    const isBm = trace.algorithm === "local_beam";
     const W = 640;
     const H = 120;
     const padL = 42;
@@ -1209,8 +1474,14 @@
       const p = s.local_panel;
       return p && p.value !== null && p.value !== undefined ? p.value : 0;
     });
-    const minVal = Math.min(-1, ...values);
-    const maxVal = Math.max(0, ...values);
+    const meanValues = isBm
+      ? steps.map((s) => {
+          const p = s.local_panel;
+          return p && p.mean_value !== null && p.mean_value !== undefined ? p.mean_value : 0;
+        })
+      : [];
+    const minVal = Math.min(-1, ...values, ...meanValues);
+    const maxVal = Math.max(0, ...values, ...meanValues);
     const span = Math.max(1, maxVal - minVal);
 
     const xOf = (i) => padL + (steps.length <= 1 ? 0 : (i / (steps.length - 1)) * plotW);
@@ -1234,6 +1505,10 @@
       }).join(" ");
       svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#f97316", "stroke-width": 1.6, "stroke-dasharray": "4 3", points: tempPts }));
     }
+    if (isBm) {
+      const meanPts = meanValues.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+      svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#f59e0b", "stroke-width": 1.8, "stroke-dasharray": "4 3", points: meanPts }));
+    }
 
     const valPts = values.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
     svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#4f46e5", "stroke-width": 2.2, points: valPts }));
@@ -1245,6 +1520,8 @@
     const xLbl = svgEl("text", { x: W / 2, y: H - 5, "text-anchor": "middle", "font-size": 9.5, fill: "#64748b" });
     xLbl.textContent = isSa
       ? `VALUE(current) = ${values[stepIdx]} · Nhiệt độ T (cam nét đứt) · click để nhảy bước`
+      : isBm
+      ? `VALUE tốt nhất = ${values[stepIdx]} · TB beam = ${meanValues[stepIdx]} · click để nhảy bước`
       : `VALUE(current) = ${values[stepIdx]} (tối đa = 0 tại đích) · click để nhảy bước`;
     svg.appendChild(xLbl);
   }
@@ -1255,12 +1532,17 @@
     if (!show) return;
     const panel = step.local_panel || {};
     const isSa = algorithm === "simulated_annealing";
+    const isBm = algorithm === "local_beam";
     const ev = step.event_type;
-    els.localTitle.textContent = isSa ? "trạng thái tôi luyện" : "láng giềng đang xét";
+    els.localTitle.textContent = isSa ? "trạng thái tôi luyện" : isBm ? "tập ứng viên từ beam" : "láng giềng đang xét";
     els.localKind.textContent = isSa
       ? "nhiệt độ T, chênh lệch ΔE và xác suất e^(ΔE/T)"
+      : isBm
+      ? "gom láng giềng không trùng của cả k trạng thái rồi giữ top k"
       : "duyệt tất cả láng giềng của current để chọn VALUE cao nhất";
     els.localChartLegend.classList.remove("hidden");
+    els.localPrimaryLegend.textContent = isBm ? "VALUE tốt nhất" : "VALUE(current)";
+    els.localMeanLegend.classList.toggle("hidden", !isBm);
     els.localTempLegend.classList.toggle("hidden", !isSa);
     els.localInfo.innerHTML = "";
 
@@ -1271,7 +1553,33 @@
       els.localInfo.appendChild(el);
     };
 
-    if (isSa) {
+    if (isBm) {
+      const candidates = panel.candidates || [];
+      els.localCountBadge.textContent = String(candidates.length);
+      chip(`vòng = ${panel.step ?? 0}`);
+      chip(`k = ${panel.k ?? 3}`);
+      chip(`seed = ${panel.seed ?? 42}`);
+      chip(`tốt nhất = ${panel.value ?? 0}`);
+      chip(`TB = ${panel.mean_value ?? 0}`);
+      chip(`thấp nhất = ${panel.worst_value ?? 0}`);
+      els.localList.classList.remove("hidden");
+      const ids = candidates.map((c) => c.id);
+      const valMap = new Map(candidates.map((c) => [c.id, c.value]));
+      const keptMap = new Map(candidates.map((c) => [c.id, c.kept]));
+      renderCardStrip(els.localList, ids, trace.nodes, {
+        head: 8,
+        tail: 4,
+        labelFor: (i) => `v=${valMap.get(ids[i])}`,
+        emptyText: "Chưa sinh ứng viên nào trong vòng này.",
+        optsFor: (id) => {
+          const kept = keptMap.get(id);
+          if (kept === true) return { cls: "card-new", tag: { text: "GIỮ", cls: "pill-emerald" }, highlight: true };
+          if (kept === false) return { cls: "card-collision", tag: { text: "LOẠI", cls: "pill-rose" } };
+          if (id === step.candidate_id && ev === "gen_child") return { cls: "card-front", tag: { text: "MỚI", cls: "pill-amber" }, highlight: true };
+          return {};
+        },
+      });
+    } else if (isSa) {
       els.localCountBadge.textContent = `t=${panel.t ?? 0}`;
       chip(`current = #${panel.current_id ?? 0}`);
       chip(`VALUE = ${panel.value ?? 0} (h = ${panel.h ?? 0})`);
@@ -1325,6 +1633,228 @@
 
     els.localChartWrap.classList.remove("hidden");
     renderLocalChart(trace, step.index);
+  }
+
+  function formatAoState(st) {
+    if (!st) return "—";
+    if (!Array.isArray(st)) {
+      const pos = ROOM_NAMES[st.robot] || st.robot;
+      const rooms = st.dirt.map((d, i) => `${ROOM_NAMES[i]}:${d ? "Bẩn" : "Sạch"}`).join(", ");
+      return `(${pos}, ${rooms})`;
+    }
+    return "[" + st.map((row) => row.join(" ")).join(" | ") + "]";
+  }
+
+  function buildAoPlanDom(plan, trace) {
+    const wrap = document.createElement("div");
+    wrap.className = "ao-tree";
+    if (!plan) return wrap;
+    if (plan.type === "goal") {
+      const g = document.createElement("span");
+      g.className = "ao-goal-chip";
+      g.textContent = `Đạt GOAL (#${plan.node_id})`;
+      wrap.appendChild(g);
+      return wrap;
+    }
+    if (plan.type === "percept_split") {
+      const bWrap = document.createElement("div");
+      bWrap.className = "ao-branches";
+      for (const b of (plan.branches || [])) {
+        const bItem = document.createElement("div");
+        bItem.className = "ao-branch";
+        const cond = document.createElement("span");
+        cond.className = "ao-cond";
+        cond.textContent = `Nếu cảm biến thấy ${b.percept} (#${b.node_id}):`;
+        bItem.append(cond, buildAoPlanDom(b.plan, trace));
+        bWrap.appendChild(bItem);
+      }
+      wrap.appendChild(bWrap);
+      return wrap;
+    }
+    const row = document.createElement("div");
+    row.className = "ao-step";
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "btn btn-secondary btn-xs";
+    chip.textContent = `${MOVE_ARROWS[plan.action] || "→"} ${plan.action} (AND #${plan.node_id})`;
+    chip.addEventListener("click", () => selectPinnedNode(plan.node_id));
+    row.appendChild(chip);
+    wrap.appendChild(row);
+
+    const branches = plan.branches || [];
+    if (branches.length === 1) {
+      wrap.appendChild(buildAoPlanDom(branches[0].plan, trace));
+    } else if (branches.length > 1) {
+      const bWrap = document.createElement("div");
+      bWrap.className = "ao-branches";
+      for (const b of branches) {
+        const bItem = document.createElement("div");
+        bItem.className = "ao-branch";
+        const cond = document.createElement("span");
+        cond.className = "ao-cond";
+        cond.textContent = b.percept
+          ? `Nếu cảm biến thấy ${b.percept} (#${b.node_id}):`
+          : `Nếu ${formatAoState(b.state)} (#${b.node_id}):`;
+        bItem.append(cond, buildAoPlanDom(b.plan, trace));
+        bWrap.appendChild(bItem);
+      }
+      wrap.appendChild(bWrap);
+    }
+    return wrap;
+  }
+
+  function renderAndOrPanel(step, trace, algorithm) {
+    const show = isAndOr(algorithm);
+    els.andOrBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const panel = step.and_or_panel || {};
+    const outcomes = panel.outcomes || [];
+    els.andOrCountBadge.textContent = String(outcomes.length);
+    els.andOrInfo.innerHTML = "";
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.andOrInfo.appendChild(el);
+    };
+    chip(panel.nondeterministic ? "Môi trường bất định (Erratic Vacuum)" : "Môi trường tất định");
+    chip(`độ sâu path = ${panel.path_len ?? 0} / ${panel.max_depth ?? trace.depth_limit}`);
+    chip(`ngăn xếp = ${(panel.stack || []).length}`);
+
+    const ids = outcomes.map((o) => o.id);
+    const statusMap = new Map(outcomes.map((o) => [o.id, o.status]));
+    renderCardStrip(els.andOrList, ids, trace.nodes, {
+      head: 6,
+      tail: 2,
+      labelFor: (i) => {
+        const st = statusMap.get(ids[i]);
+        return st === "solved" ? "✓ ok" : st === "failed" ? "✗ lỗi" : "chờ";
+      },
+      emptyText: "Hiện chưa đứng trong lời gọi AND_Search nào.",
+      optsFor: (id) => {
+        const st = statusMap.get(id);
+        if (st === "solved") return { cls: "card-new", tag: { text: "ĐÃ GIẢI", cls: "pill-emerald" } };
+        if (st === "failed") return { cls: "card-collision", tag: { text: "THẤT BẠI", cls: "pill-rose" }, highlight: true };
+        if (id === step.candidate_id) return { cls: "card-front", tag: { text: "ĐANG XÉT", cls: "pill-amber" }, highlight: true };
+        return {};
+      },
+    });
+
+    const plan = panel.conditional_plan || (step.event_type === "goal_late" ? trace.conditional_plan : null);
+    els.andOrPlanBox.classList.toggle("hidden", !plan);
+    els.andOrPlanBox.innerHTML = "";
+    if (plan) {
+      const head = document.createElement("div");
+      head.className = "ao-plan-head";
+      head.textContent = `Kế hoạch có điều kiện (độ sâu tệ nhất: ${trace.plan_depth ?? 0} hành động):`;
+      els.andOrPlanBox.append(head, buildAoPlanDom(plan, trace));
+    }
+  }
+
+  function renderBeliefPanel(step, trace, algorithm) {
+    const show = isBelief(algorithm);
+    els.beliefBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const panel = step.belief_panel || {};
+    const po = isPo(algorithm);
+    els.beliefTitle.textContent = po
+      ? "nhóm cảm biến & kế hoạch có điều kiện"
+      : "bảng chuyển trạng thái PREDICT(b, action)";
+    els.beliefKind.textContent = po
+      ? "phân tách belief theo cảm biến sau mỗi hành động"
+      : "xem từng trạng thái khả dĩ dịch chuyển / va tường / gộp trùng";
+
+    const groups = panel.percept_groups || [];
+    const trans = panel.transitions || [];
+    els.beliefCountBadge.textContent = String(po ? (groups.length || panel.size || 0) : (trans.length || panel.size || 0));
+
+    els.beliefInfo.innerHTML = "";
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.beliefInfo.appendChild(el);
+    };
+    const m = step.metrics || {};
+    if (m.initial_belief_size) chip(`|b₀| = ${m.initial_belief_size}`);
+    if (panel.size !== undefined) chip(`|b| hiện tại = ${panel.size}`);
+    if (panel.from_size !== undefined && panel.to_size !== undefined) {
+      const diff = panel.to_size - panel.from_size;
+      chip(`${panel.from_size} → ${panel.to_size}${diff < 0 ? ` (giảm ${-diff})` : ""}`, diff < 0 ? "var-chip pill-emerald" : "var-chip");
+    }
+    if (panel.wall_count) chip(`va tường: ${panel.wall_count}`, "var-chip pill-amber");
+    if (panel.merged_count) chip(`gộp trùng: ${panel.merged_count}`, "var-chip pill-emerald");
+    if (po && panel.solved_count !== undefined) chip(`đã solved: ${panel.solved_count}`, "var-chip pill-emerald");
+    if (panel.propagated_ids && panel.propagated_ids.length) {
+      chip(`lan truyền mở khóa: ${panel.propagated_ids.map((id) => "#" + id).join(", ")}`, "var-chip pill-emerald");
+    }
+
+    els.beliefPerceptGroups.classList.toggle("hidden", !groups.length);
+    els.beliefPerceptGroups.innerHTML = "";
+    for (const g of groups) {
+      const card = document.createElement("div");
+      card.className = "belief-pcard" + (g.status === "solved" ? " is-solved" : g.status === "failed" ? " is-failed" : "");
+      const top = document.createElement("div");
+      top.className = "belief-pcard-top";
+      top.textContent = `Cảm biến: ${g.percept}`;
+      const sub = document.createElement("span");
+      sub.className = "meta-muted";
+      sub.textContent = `${g.size} trạng thái${g.node_id !== undefined ? ` · #${g.node_id}` : ""} · ${g.status === "solved" ? "✓ solved" : g.status === "failed" ? "✗ fail" : "chờ"}`;
+      card.append(top, sub);
+      els.beliefPerceptGroups.appendChild(card);
+    }
+
+    els.beliefTransWrap.classList.toggle("hidden", !trans.length);
+    els.beliefTransWrap.innerHTML = "";
+    if (trans.length) {
+      const table = document.createElement("table");
+      table.className = "belief-trans-table";
+      const thead = document.createElement("thead");
+      const hr = document.createElement("tr");
+      ["Trạng thái trước", "Hành động", "Kết quả sau", "Ghi chú"].forEach((t) => {
+        const th = document.createElement("th");
+        th.textContent = t;
+        hr.appendChild(th);
+      });
+      if (po) {
+        const th = document.createElement("th");
+        th.textContent = "Cảm biến";
+        hr.appendChild(th);
+      }
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      trans.slice(0, 24).forEach((r) => {
+        const tr = document.createElement("tr");
+        if (r.status === "merged") tr.className = "is-merged";
+        else if (r.status === "wall") tr.className = "is-wall";
+        else if (r.is_goal) tr.className = "is-goal";
+        const note = r.status === "wall" ? "VA TƯỜNG" : r.status === "merged" ? `GỘP (×${r.merged_count})` : r.is_goal ? "ĐÍCH" : "di chuyển";
+        [r.from_label, panel.action || "—", r.to_label, note].forEach((val) => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        if (po) {
+          const td = document.createElement("td");
+          td.textContent = r.percept || "—";
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      els.beliefTransWrap.appendChild(table);
+    }
+
+    const plan = po ? (panel.conditional_plan || (step.event_type === "goal_late" ? trace.conditional_plan : null)) : null;
+    els.beliefPlanBox.classList.toggle("hidden", !plan);
+    els.beliefPlanBox.innerHTML = "";
+    if (plan) {
+      const head = document.createElement("div");
+      head.className = "ao-plan-head";
+      head.textContent = `Kế hoạch có điều kiện (${algorithm === "po_bfs" ? "PO-BFS" : "PO-DFS"}, độ sâu tệ nhất = ${trace.plan_depth ?? "?"}):`;
+      els.beliefPlanBox.append(head, buildAoPlanDom(plan, trace));
+    }
   }
 
   function getLineageIds(nodeId) {
@@ -1499,8 +2029,11 @@
     const ucs = isUcs(trace.algorithm);
     const inf = isInf(trace.algorithm);
     const local = isLocal(trace.algorithm);
+    const andOr = isAndOr(trace.algorithm);
+    const belief = isBelief(trace.algorithm);
+    const po = isPo(trace.algorithm);
     const costAware = ucs || inf;
-    const rec = isLimited(trace.algorithm);
+    const rec = isLimited(trace.algorithm) || andOr || po;
     const isSuperseded = (n) => n.superseded_step !== null && n.superseded_step !== undefined && stepIdx >= n.superseded_step;
     const isRejectedNow = (n) => Boolean(n.local_rejected) && stepIdx >= (n.resolved_step ?? n.created_step);
 
@@ -1539,7 +2072,8 @@
       pos.set(nodeId, { x: midX, y: PAD_Y + depth * LEVEL_DY });
       return midX;
     }
-    if (drawIdSet.has(0)) layout(0);
+    const roots = drawNodes.filter((n) => n.parent_id === null);
+    for (const root of roots) layout(root.id);
 
     let maxX = 400;
     let maxY = 260;
@@ -1632,19 +2166,53 @@
       }
       if (n.id === o.pinnedId) sw = 3;
 
-      const circle = svgEl("circle", { cx: pt.x, cy: pt.y, r: 17, fill, stroke, "stroke-width": sw });
-      if (dashed) circle.setAttribute("stroke-dasharray", "3 2");
-      g.appendChild(circle);
+      const isAndNode = (andOr || po) && n.node_kind === "and";
+      if (isAndNode) {
+        if (!solutionSet.has(n.id) && n.id !== step.cur_id) {
+          fill = "#f5f3ff"; stroke = "#7c3aed"; textFill = "#5b21b6";
+        }
+        const rect = svgEl("rect", {
+          x: pt.x - 20, y: pt.y - 13, width: 40, height: 26, rx: 6,
+          fill, stroke, "stroke-width": sw,
+        });
+        if (dashed) rect.setAttribute("stroke-dasharray", "3 2");
+        g.appendChild(rect);
+      } else if (belief) {
+        const rect = svgEl("rect", {
+          x: pt.x - 22, y: pt.y - 14, width: 44, height: 28, rx: 12,
+          fill, stroke, "stroke-width": sw,
+        });
+        if (dashed) rect.setAttribute("stroke-dasharray", "3 2");
+        g.appendChild(rect);
+      } else {
+        const circle = svgEl("circle", { cx: pt.x, cy: pt.y, r: 17, fill, stroke, "stroke-width": sw });
+        if (dashed) circle.setAttribute("stroke-dasharray", "3 2");
+        g.appendChild(circle);
+      }
 
       if (showText) {
         const text = svgEl("text", {
-          x: pt.x, y: pt.y + 4, "text-anchor": "middle", "font-size": 10.5, "font-weight": 700,
+          x: pt.x, y: pt.y + 4, "text-anchor": "middle", "font-size": isAndNode ? 9 : belief ? 9.5 : 10.5, "font-weight": 700,
           "font-family": "var(--font-mono)", fill: textFill,
         });
-        text.textContent = isDupNow(n) ? `#${n.id}✕` : `#${n.id}`;
+        text.textContent = isAndNode
+          ? `AND`
+          : belief
+          ? `|b|=${n.belief_size ?? (n.state && n.state.count) ?? "?"}`
+          : isDupNow(n)
+          ? `#${n.id}✕`
+          : `#${n.id}`;
         if (isSuperseded(n)) text.setAttribute("text-decoration", "line-through");
         g.appendChild(text);
-        if ((costAware || local) && tf.scale >= 0.5) {
+        if (isAndNode && tf.scale >= 0.5) {
+          const gl = svgEl("text", { x: pt.x, y: pt.y + 25, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)", fill: "#6d28d9" });
+          gl.textContent = `${n.action || "SPLIT"}${n.outcome_total > 1 ? ` (×${n.outcome_total})` : ""}`;
+          g.appendChild(gl);
+        } else if (belief && tf.scale >= 0.5) {
+          const gl = svgEl("text", { x: pt.x, y: pt.y + 26, "text-anchor": "middle", "font-size": 8, "font-family": "var(--font-mono)", fill: "#64748b" });
+          gl.textContent = n.percept_text ? n.percept_text : `#${n.id}`;
+          g.appendChild(gl);
+        } else if ((costAware || local) && tf.scale >= 0.5) {
           const gl = svgEl("text", { x: pt.x, y: pt.y + 29, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)", fill: "#64748b" });
           gl.textContent = local ? `v=${n.value}` : !inf ? `g=${n.path_cost}` : trace.algorithm === "greedy" ? `h=${n.h}` : `f=${n.f}`;
           g.appendChild(gl);
@@ -1747,6 +2315,57 @@
     const step = trace.steps[stepIdx];
     const nodes = trace.nodes;
     const ev = step.event_type;
+    const isBeliefTrace = Boolean(trace.belief_search);
+    if (isBeliefTrace) {
+      const curNode = step.cur_id !== null && step.cur_id !== undefined ? nodes[step.cur_id] : null;
+      const candNode = step.candidate_id !== null && step.candidate_id !== undefined && CHILD_EVENTS.has(ev) ? nodes[step.candidate_id] : null;
+      const curKeys = new Set(curNode && isBeliefState(curNode.state) ? curNode.state.states.map(vgKey) : []);
+      const candKeys = new Set(candNode && isBeliefState(candNode.state) ? candNode.state.states.map(vgKey) : []);
+      for (const [row, y, label] of [[0, VG.yA, "Robot ở A"], [1, VG.yB, "Robot ở B"]]) {
+        svg.appendChild(svgEl("rect", { x: 2, y: y - 42, width: 556, height: 84, rx: 10, fill: row === 0 ? "#f8fafc" : "#f1f5f9" }));
+        const t = svgEl("text", { x: 13, y, "text-anchor": "middle", "font-size": 10, fill: "#94a3b8", "font-weight": 700, transform: `rotate(-90 13 ${y})` });
+        t.textContent = label;
+        svg.appendChild(t);
+      }
+      const hdr = svgEl("text", { x: 548, y: 15, "text-anchor": "end", "font-size": 10.5, "font-weight": 700, fill: "#4f46e5" });
+      hdr.textContent = `Đang tin có thể ở: ${curKeys.size} / 8 trạng thái`;
+      svg.appendChild(hdr);
+      for (const key of VG_KEYS) {
+        const pt = vgPos(key);
+        const robot = Number(key[0]);
+        const dirty = [key[1] === "T", key[2] === "T"];
+        const isGoal = !dirty[0] && !dirty[1];
+        const inCur = curKeys.has(key);
+        const inCand = candKeys.has(key);
+        let fill = "#ffffff";
+        let stroke = "#cbd5e1";
+        let sw = 1.4;
+        let opacity = inCur || inCand ? 1 : 0.35;
+        if (inCand) { fill = "#ecfdf5"; stroke = "#10b981"; sw = 2.6; }
+        if (inCur) { fill = "#eef2ff"; stroke = "#4f46e5"; sw = 3.2; }
+        const g = svgEl("g", { opacity: String(opacity) });
+        if (isGoal) g.appendChild(svgEl("rect", { x: pt.x - VG.w / 2 - 4, y: pt.y - VG.h / 2 - 4, width: VG.w + 8, height: VG.h + 8, rx: 11, fill: "none", stroke: "#10b981", "stroke-width": 1.6, "stroke-dasharray": "4 3" }));
+        g.appendChild(svgEl("rect", { x: pt.x - VG.w / 2, y: pt.y - VG.h / 2, width: VG.w, height: VG.h, rx: 8, fill, stroke, "stroke-width": sw }));
+        [0, 1].forEach((i) => {
+          const cx = pt.x - VG.w / 2 + 4 + i * 38;
+          const cy = pt.y - VG.h / 2 + 4;
+          g.appendChild(svgEl("rect", { x: cx, y: cy, width: 36, height: VG.h - 8, rx: 5, fill: dirty[i] ? "#fdf6e7" : "#ecfdf5", stroke: dirty[i] ? "#d4a76a" : "#a7f3d0" }));
+          const nm = svgEl("text", { x: cx + 3, y: cy + 9, "font-size": 8, fill: "#94a3b8", "font-weight": 700 });
+          nm.textContent = i === 0 ? "A" : "B";
+          g.appendChild(nm);
+          if (robot === i) {
+            const r = svgEl("text", { x: cx + 5, y: cy + 29, "font-size": 15 });
+            r.textContent = "🤖";
+            g.appendChild(r);
+          }
+          const d = svgEl("text", { x: cx + (robot === i ? 22 : 12), y: cy + 28, "font-size": 13 });
+          d.textContent = dirty[i] ? "🟤" : "✨";
+          g.appendChild(d);
+        });
+        svg.appendChild(g);
+      }
+      return;
+    }
     const keyOf = (id) => vgKey(nodes[id].state);
     const exploredKeys = new Set(step.explored_ids.map(keyOf));
     const frontierKeys = new Set(step.frontier_ids.map(keyOf));
@@ -1988,7 +2607,7 @@
   }
 
   function renderSolutionStrip() {
-    if (!state.trace || !state.trace.solution_ids) {
+    if (!state.trace || !state.trace.solution_ids || isAndOr(state.trace.algorithm)) {
       els.solutionStripCard.classList.add("hidden");
       return;
     }
@@ -2089,6 +2708,20 @@
     sa_accept: ["frontier", "cur", "local"],
     sa_accept_worse: ["frontier", "cur", "local", "check"],
     sa_reject: ["local", "check", "child"],
+    beam_init: ["frontier", "local"],
+    beam_round: ["frontier", "local"],
+    beam_select: ["frontier", "local", "explored"],
+    ao_or_call: ["frontier", "cur"],
+    ao_goal: ["cur", "check", "andor"],
+    ao_try_action: ["cur", "andor", "child"],
+    ao_or_solved: ["frontier", "cur", "andor"],
+    ao_or_fail: ["frontier", "cur"],
+    ao_and_call: ["frontier", "andor"],
+    ao_and_branch: ["andor", "child"],
+    ao_and_fail: ["andor", "check", "frontier"],
+    ao_and_solved: ["andor", "frontier"],
+    belief_shrink: ["belief", "child", "frontier"],
+    po_propagate: ["belief", "frontier"],
   };
 
   const ROOT_EVENTS = new Set([
@@ -2100,6 +2733,8 @@
     "unwind", "skip_seen", "shorter", "update_seen", "skip_reached", "cheaper", "update_reached", "add_succ", "set_f",
     "pick_best", "get_alt", "backup", "limit_ok", "update_f", "dead_end",
     "hc_better", "hc_set_best", "hc_not_better", "hc_improve", "sa_delta", "sa_reject",
+    "ao_try_action", "ao_and_branch", "ao_and_fail",
+    "belief_shrink",
   ]);
 
   function applyFocus(eventType) {
@@ -2574,7 +3209,41 @@
     let rows = [];
     let verdict = null;
 
-    if (algorithm === "hill_climbing") {
+    if (algorithm === "local_beam") {
+      const k = panel.k ?? 3;
+      const inTop = { html: `<code>child</code> nằm trong top <b>k = ${k}</b> theo <code>VALUE</code> ?`, status: "idle" };
+      const isGoalRow = { html: "<code>child</code> là <b>đích</b> ?", status: "idle" };
+      switch (ev) {
+        case "beam_init":
+          verdict = wait(`Đã khởi tạo ${k} trạng thái ngẫu nhiên trong beam`);
+          break;
+        case "check_late":
+          isGoalRow.status = "pass";
+          verdict = wait("Chưa có trạng thái đích trong beam ban đầu → bắt đầu vòng lặp");
+          break;
+        case "beam_round":
+          verdict = wait("Gom toàn bộ láng giềng không trùng từ cả k trạng thái");
+          break;
+        case "gen_child":
+          verdict = wait("Vừa sinh ứng viên mới — kiểm tra đích ngay");
+          break;
+        case "beam_select":
+          inTop.status = "hit";
+          isGoalRow.status = "pass";
+          verdict = good(`✓ Đã chọn top ${k} ứng viên có VALUE cao nhất cho vòng kế tiếp`);
+          break;
+        case "goal_late":
+          isGoalRow.status = "hit";
+          verdict = good("🎯 Một trạng thái trong beam / ứng viên ĐÃ ĐẠT ĐÍCH!");
+          break;
+        case "hc_local_max":
+          verdict = bad("Không còn láng giềng nào để mở rộng!");
+          break;
+        default:
+          break;
+      }
+      rows = [isGoalRow, inTop];
+    } else if (algorithm === "hill_climbing") {
       const betterBest = { html: "<code>VALUE(neighbor)</code> &gt; <code>VALUE(best_neighbor)</code> ?", status: "idle" };
       const betterCur = { html: "<code>VALUE(best_neighbor)</code> &gt; <code>VALUE(current)</code> ?", status: "idle" };
       switch (ev) {
@@ -2669,7 +3338,119 @@
     renderVerdict(verdict, true);
   }
 
+  function renderChecklistAndOr(step) {
+    const ev = step.event_type;
+    const panel = step.and_or_panel || {};
+    const wait = (text) => ({ cls: "verdict-wait", text });
+    const good = (text) => ({ cls: "verdict-good", text });
+    const bad = (text, soi) => ({ cls: "verdict-bad", text, soi });
+    const goalRow = { html: "<code>is_goal(state)</code> ?", status: "idle" };
+    const cycleRow = { html: "<code>state in path</code> hoặc chạm <code>max_depth</code> ?", status: "idle" };
+    const andRow = { html: "<b>Tất cả</b> nhánh kết quả của nút AND đều giải được ?", status: "idle" };
+    let verdict = null;
+    switch (ev) {
+      case "init_root":
+        verdict = wait("Bắt đầu AND_OR_Graph_Search từ trạng thái gốc");
+        break;
+      case "ao_or_call":
+        verdict = wait("Vào lời gọi OR_Search — kiểm tra đích, chu trình, độ sâu…");
+        break;
+      case "ao_goal":
+        goalRow.status = "hit";
+        verdict = good("✓ Trạng thái này LÀ ĐÍCH → return []");
+        break;
+      case "skip_cycle":
+        goalRow.status = "pass";
+        cycleRow.status = "fail";
+        verdict = bad("✗ Trùng tổ tiên trên đường đi (chu trình) → return failure", step.collision_id);
+        break;
+      case "cutoff":
+        goalRow.status = "pass";
+        cycleRow.status = "fail";
+        verdict = bad(`✗ Chạm giới hạn độ sâu ${panel.max_depth ?? ""} → return failure`);
+        break;
+      case "ao_try_action":
+        goalRow.status = "pass";
+        cycleRow.status = "pass";
+        verdict = wait("Tạo nút AND cho hành động đang thử — cần giải đủ mọi kết quả");
+        break;
+      case "ao_and_call":
+      case "ao_and_branch":
+        verdict = wait("Đang gọi OR_Search đệ quy cho từng nhánh kết quả của nút AND");
+        break;
+      case "ao_and_fail":
+        andRow.status = "fail";
+        verdict = bad("✗ Một nhánh thất bại → cả nút AND trả về failure!");
+        break;
+      case "ao_and_solved":
+        andRow.status = "hit";
+        verdict = good("✓ Mọi nhánh kết quả của nút AND đều đã giải được!");
+        break;
+      case "ao_or_solved":
+        andRow.status = "hit";
+        verdict = good("✓ Nút OR đã tìm được hành động giải quyết mọi nhánh!");
+        break;
+      case "ao_or_fail":
+        verdict = bad("✗ Không hành động nào từ nút OR này thành công");
+        break;
+      case "goal_late":
+        goalRow.status = "hit";
+        andRow.status = "hit";
+        verdict = good("🎯 Đã xây xong kế hoạch có điều kiện hoàn chỉnh!");
+        break;
+      case "failure":
+        verdict = bad("✗ Không tìm thấy kế hoạch có điều kiện trong giới hạn hiện tại");
+        break;
+      default:
+        break;
+    }
+    applyCheckRows([goalRow, cycleRow, andRow]);
+    renderVerdict(verdict, true);
+  }
+
+  function renderChecklistBelief(step, algorithm) {
+    const po = isPo(algorithm);
+    const p = step.belief_panel || {};
+    els.chkExplored.classList.remove("hidden");
+    els.chkFrontier.classList.remove("hidden");
+    els.chkGoal.classList.remove("hidden");
+    const goalOk = step.event_type === "goal_late" || step.event_type === "ao_goal";
+    const shrink = step.event_type === "belief_shrink";
+    const prop = step.event_type === "po_propagate";
+    setCheckRow(
+      els.chkExplored,
+      goalOk ? "hit" : "idle",
+      "Mọi trạng thái trong belief đều là <b>đích</b> ?",
+      goalOk ? "ĐÚNG" : ""
+    );
+    setCheckRow(
+      els.chkFrontier,
+      shrink ? "pass" : step.event_type === "skip_explored" ? "fail" : "idle",
+      "PREDICT(b, action) có thu gọn belief ?",
+      p.delta < 0 ? `${p.from_size}→${p.to_size}` : ""
+    );
+    setCheckRow(
+      els.chkGoal,
+      prop ? "hit" : po ? "pass" : "idle",
+      po ? "Cảm biến phân tách thành nhóm ?" : "Belief chưa từng xuất hiện ?",
+      po && p.percept_groups ? `${p.percept_groups.length} nhóm` : ""
+    );
+    els.checkVerdict.textContent = prop
+      ? "Lan truyền ngược: các belief tổ tiên đã có lời giải!"
+      : shrink
+      ? "Tuyệt vời! Số trạng thái khả dĩ giảm xuống."
+      : "";
+  }
+
   function renderChecklist(step, cfg, algorithm) {
+    if (isBelief(algorithm)) {
+      renderChecklistBelief(step, algorithm);
+      return;
+    }
+    if (isAndOr(algorithm)) {
+      renderChecklistAndOr(step);
+      return;
+    }
     if (isLocal(algorithm)) {
       renderChecklistLocal(step, algorithm);
       return;
@@ -2802,7 +3583,11 @@
   }
 
   const nodeBadge = (node, ucs, algorithm = "") =>
-    isLocal(algorithm)
+    isAndOr(algorithm)
+      ? node.node_kind === "and"
+        ? `AND #${node.id} · ${node.action || ""}`
+        : `OR #${node.id} · d=${node.depth}`
+      : isLocal(algorithm)
       ? `#${node.id} · VALUE=${node.value} (h=${node.h})`
       : isInf(algorithm)
       ? `#${node.id} · ${infoLabel(node, algorithm)}`
@@ -2827,21 +3612,26 @@
     const ev = step.event_type;
 
     const local = isLocal(trace.algorithm);
-    const isRootPhase = !local && ROOT_EVENTS.has(ev);
+    const andOr = isAndOr(trace.algorithm);
+    const isRootPhase = !local && !andOr && ROOT_EVENTS.has(ev);
     let curNode = step.cur_id !== null ? nodes[step.cur_id] : null;
     if (isRootPhase) curNode = nodes[0];
     const candNode = step.candidate_id !== null ? nodes[step.candidate_id] : null;
     const childShown = Boolean(candNode) && CHILD_EVENTS.has(ev);
-    const isDup = ["skip_explored", "skip_frontier", "not_better", "skip_cycle", "skip_seen", "skip_reached", "hc_not_better", "sa_reject"].includes(ev);
+    const isDup = ["skip_explored", "skip_frontier", "not_better", "skip_cycle", "skip_seen", "skip_reached", "hc_not_better", "sa_reject", "ao_and_fail"].includes(ev);
     const ucs = isUcs(trace.algorithm) || isInf(trace.algorithm);
     const isGoalChild = ev === "goal_early";
-    const isGoalCur = ev === "goal_late" || ev === "goal_init";
+    const isGoalCur = ev === "goal_late" || ev === "goal_init" || ev === "ao_goal";
 
-    els.curLabel.textContent = local ? "current" : isRootPhase ? "root" : "cur_node";
+    els.curLabel.textContent = andOr ? (curNode && curNode.node_kind === "and" ? "AND node" : "OR state") : isBeam(trace.algorithm) ? "beam (top)" : local ? "current" : isRootPhase ? "root" : "cur_node";
     const childLabelEl = els.candNodeBadge.previousElementSibling;
     if (childLabelEl) {
       childLabelEl.textContent =
-        trace.algorithm === "hill_climbing" ? "neighbor" : trace.algorithm === "simulated_annealing" ? "next" : "child";
+        trace.algorithm === "hill_climbing" ? "neighbor"
+          : trace.algorithm === "simulated_annealing" ? "next"
+          : trace.algorithm === "local_beam" ? "ứng viên"
+          : andOr ? "nhánh"
+          : "child";
     }
     els.curNodeBadge.textContent = curNode ? nodeBadge(curNode, ucs, trace.algorithm) : "—";
     renderState(els.curBoardContainer, curNode ? curNode.state : null, {
@@ -2887,6 +3677,10 @@
         ? "for move in actions(current)"
         : trace.algorithm === "simulated_annealing"
         ? "next = random.choice(actions(current))"
+        : trace.algorithm === "local_beam"
+        ? "for s in beam: generate all successors"
+        : andOr
+        ? (curNode && curNode.node_kind === "and" ? "for sᵢ in results(state, action)" : "for action in actions(state)")
         : isIt(trace.algorithm)
         ? "for move in reversed(actions(cur_node))"
         : "for move in actions(cur_node)";
@@ -3007,6 +3801,7 @@
       els.seenBlock.classList.add("hidden");
       els.rbfsBlock.classList.add("hidden");
       els.localBlock.classList.add("hidden");
+      els.andOrBlock.classList.add("hidden");
       els.movesLabel.textContent = "for move in actions(cur_node)";
       els.frontierCountBadge.textContent = "0";
       els.exploredCountBadge.textContent = "0";
@@ -3067,7 +3862,14 @@
     const limitText = algorithm === "dls" || algorithm === "dls_it" ? `l = ${trace.depth_limit}` : "l tăng dần";
     const hLabel = trace.heuristic ? ` · h: ${trace.heuristic.label}` : "";
     const saCfg = trace.sa_config;
-    els.modeSummaryTag.textContent = algorithm === "hill_climbing"
+    const bmCfg = trace.beam_config;
+    els.modeSummaryTag.textContent = isBelief(algorithm)
+      ? `${ALGO_LABELS[algorithm].name} · |b₀|=${trace.initial_belief_size ?? "?"} · max_depth=${trace.depth_limit}${trace.sensor_mode && isPo(algorithm) ? ` · cảm biến=${trace.sensor_mode}` : ""}`
+      : algorithm === "and_or"
+      ? `AND-OR · ${trace.nondeterministic ? "bất định (Erratic)" : "tất định"} · max_depth=${trace.depth_limit}`
+      : algorithm === "local_beam"
+      ? `Local Beam · k=${bmCfg ? bmCfg.k : 3}, seed=${bmCfg ? bmCfg.seed : 42}${hLabel}`
+      : algorithm === "hill_climbing"
       ? `Local Search · VALUE = -h · O(1) bộ nhớ${hLabel}`
       : algorithm === "simulated_annealing"
       ? `Local Search · T₀=${saCfg ? saCfg.t0 : 2}, α=${saCfg ? saCfg.alpha : 0.98}, seed=${saCfg ? saCfg.seed : 42}${hLabel}`
@@ -3082,9 +3884,10 @@
       : isUcs(algorithm)
       ? "Graph · Late Goal · ưu tiên theo g"
       : `${trace.config.graph_search ? "Graph" : "Tree"} · ${trace.config.early_goal_test ? "Early Goal" : "Late Goal"}`;
-    els.legendCutoff.classList.toggle("hidden", !isLimited(algorithm));
+    els.legendCutoff.classList.toggle("hidden", !isLimited(algorithm) && !isAndOr(algorithm) && !isBelief(algorithm));
     els.legendStale.classList.toggle("hidden", !isUcs(algorithm) && algorithm !== "astar");
     els.legendRejected.classList.toggle("hidden", !isLocal(algorithm));
+    els.legendAndNode.classList.toggle("hidden", !isAndOr(algorithm) && !isPo(algorithm));
     els.legendCost.classList.toggle("hidden", !isUcs(algorithm) && !isInf(algorithm) && !isLocal(algorithm));
     els.legendCost.innerHTML = isLocal(algorithm)
       ? "<b>v</b> = VALUE = −h (đích = 0)"
@@ -3102,6 +3905,8 @@
     renderSeenStrip(step, nodes, trace.config, algorithm);
     renderRbfsPanel(step, nodes, algorithm);
     renderLocalPanel(step, trace, algorithm);
+    renderAndOrPanel(step, trace, algorithm);
+    renderBeliefPanel(step, trace, algorithm);
 
     const m = step.metrics;
     els.kpiExpanded.textContent = String(m.expanded);
@@ -3192,6 +3997,30 @@
     }
   }
 
+  function showAndOrAlert(data, algoName, payload) {
+    const sm = data.summary;
+    const mode = data.nondeterministic ? "môi trường bất định (Erratic Vacuum World)" : "môi trường tất định";
+    if (data.status === "solved") {
+      showAlert(
+        "",
+        `${algoName} tìm được kế hoạch có điều kiện (độ sâu tệ nhất ${data.plan_depth} hành động).`,
+        `Chạy trên ${mode}, max_depth = ${data.depth_limit}. Đã sinh ${sm.nodes_generated} nút (OR + AND), mở rộng ${sm.nodes_expanded} nút OR.`
+      );
+    } else if (data.status === "failure") {
+      showAlert(
+        "warn",
+        `${algoName} không tìm được kế hoạch trong giới hạn max_depth = ${data.depth_limit}.`,
+        "Thử tăng giới hạn độ sâu l trong Tùy chọn rồi chạy lại."
+      );
+    } else if (data.status === "limit_reached") {
+      showAlert(
+        "warn",
+        `${algoName} chạm giới hạn an toàn ${payload.max_nodes} nút mở rộng.`,
+        "Giảm max_depth hoặc tăng giới hạn an toàn trong Tùy chọn."
+      );
+    }
+  }
+
   function showLocalAlert(data, algoName, payload) {
     const sm = data.summary;
     const hName = data.heuristic ? ` Hàm đánh giá VALUE = −h (${data.heuristic.label}).` : "";
@@ -3200,12 +4029,16 @@
       data.algorithm === "simulated_annealing"
         ? ` Đã chấp nhận ${lastMetrics.accepted_worse || 0} bước xấu/đi ngang và từ chối ${lastMetrics.rejected_moves || 0} bước.`
         : "";
+    const isBm = data.algorithm === "local_beam";
+    const memNote = isBm
+      ? `giữ song song k = ${data.beam_config ? data.beam_config.k : 3} trạng thái.`
+      : "chỉ giữ đúng 1 trạng thái trong bộ nhớ (O(1)).";
     const finalNode = data.final_node_id !== null && data.final_node_id !== undefined ? data.nodes[data.final_node_id] : null;
     if (data.status === "solved") {
       showAlert(
         "",
         `${algoName} đạt ĐÍCH sau ${sm.solution_length} bước (chi phí ${sm.solution_cost}).`,
-        `Đã xét ${sm.nodes_expanded} vòng, sinh ${sm.nodes_generated} nút, chỉ giữ đúng 1 trạng thái trong bộ nhớ (O(1)).${saExtra}${hName}`
+        `Đã xét ${sm.nodes_expanded} lượt, sinh ${sm.nodes_generated} nút, ${memNote}${saExtra}${hName}`
       );
     } else if (data.status === "local_max") {
       const valTxt = finalNode ? `VALUE = ${finalNode.value} (còn h = ${finalNode.h})` : "";
@@ -3276,6 +4109,25 @@
 
       if (data.status === "program_error") {
         showAlert("", "Chương trình đã sửa không chạy được", data.error.message);
+      } else if (data.belief_search) {
+        const sm = data.summary;
+        if (data.status === "solved") {
+          showAlert(
+            "",
+            `${algoName} giải được từ tập niềm tin |b₀| = ${data.initial_belief_size} (độ sâu ${sm.solution_length}).`,
+            `Đã mở rộng ${sm.nodes_expanded} belief, sinh ${sm.nodes_generated} nút.`
+          );
+        } else {
+          showAlert(
+            "warn",
+            `${algoName} không tìm được lời giải (max_depth = ${data.depth_limit}).`,
+            data.problem === "npuzzle"
+              ? "Thử tăng giới hạn độ sâu l hoặc đổi cảm biến sang 'Ô trống + ô bên phải' (nếu đang chọn 2 bảng cùng ô trống)."
+              : "Thử tăng giới hạn độ sâu l trong Tùy chọn rồi chạy lại."
+          );
+        }
+      } else if (data.and_or) {
+        showAndOrAlert(data, algoName, payload);
       } else if (data.local_search) {
         showLocalAlert(data, algoName, payload);
       } else if (data.informed) {
@@ -3358,12 +4210,14 @@
   const ALGO_ORDER = [
     "bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it",
     "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
+    "local_beam", "and_or",
   ];
   const ALGO_COLORS = {
     bfs: "#4f46e5", dfs: "#0d9488", ucs: "#ea580c", ucs_fast: "#9333ea",
     dls: "#0891b2", ids: "#db2777", dls_it: "#0369a1", ids_it: "#be185d",
     greedy: "#b45309", astar: "#15803d", rbfs: "#6d28d9",
     hill_climbing: "#d97706", simulated_annealing: "#e11d48",
+    local_beam: "#0284c7", and_or: "#7c3aed",
   };
   const CMP_HEAD = 3;
   const CMP_TAIL = 4;
@@ -3372,6 +4226,8 @@
     const t0Raw = Number(els.saT0Input.value);
     const alphaRaw = Number(els.saAlphaInput.value);
     const seedRaw = Math.round(Number(els.saSeedInput.value));
+    const beamKRaw = Math.round(Number(els.beamKInput.value));
+    const beamSeedRaw = Math.round(Number(els.beamSeedInput.value));
     const payload = {
       problem: state.problem,
       algorithm: state.algorithm,
@@ -3383,6 +4239,10 @@
       sa_t0: Number.isFinite(t0Raw) ? Math.max(0.01, Math.min(1000, t0Raw)) : 2.0,
       sa_alpha: Number.isFinite(alphaRaw) ? Math.max(0.5, Math.min(0.9999, alphaRaw)) : 0.98,
       sa_seed: Number.isFinite(seedRaw) ? Math.max(0, Math.min(999999, seedRaw)) : 42,
+      beam_k: Number.isFinite(beamKRaw) ? Math.max(1, Math.min(10, beamKRaw)) : 3,
+      beam_seed: Number.isFinite(beamSeedRaw) ? Math.max(0, Math.min(999999, beamSeedRaw)) : 42,
+      belief_mode: els.beliefModeSelect.value || (state.problem === "vacuum" ? "all" : "diff_blank"),
+      sensor_mode: els.sensorModeSelect.value || "blank",
     };
     if (els.heuristicSelect.value) payload.heuristic = els.heuristicSelect.value;
     if (state.problem === "vacuum") {
@@ -3395,7 +4255,7 @@
     return payload;
   }
 
-  const TICK_EVENTS = new Set(["dequeue", "hc_move", "sa_accept", "sa_accept_worse"]);
+  const TICK_EVENTS = new Set(["dequeue", "hc_move", "sa_accept", "sa_accept_worse", "beam_select", "ao_or_call", "belief_shrink", "po_propagate"]);
 
   function deriveRun(algorithm, trace) {
     const steps = trace.steps;
@@ -3870,8 +4730,12 @@
     document.querySelector(".app-shell").classList.toggle("compare-on", on);
     document.body.classList.toggle("compare-on", on);
     if (on) {
-      state.compare.algos = isLocal(state.algorithm)
+      state.compare.algos = isBeam(state.algorithm)
+        ? ["hill_climbing", "local_beam"]
+        : isLocal(state.algorithm)
         ? ["hill_climbing", "simulated_annealing"]
+        : isAndOr(state.algorithm)
+        ? ["dfs", "and_or"]
         : isUcs(state.algorithm)
         ? ["bfs", state.algorithm]
         : state.algorithm === "greedy" || state.algorithm === "astar"
@@ -3901,7 +4765,7 @@
     const steps = state.trace.steps;
     const cur = steps[idx];
     const nxt = steps[idx + 1];
-    if (!nxt || isLimited(state.trace.algorithm) || isRbfs(state.trace.algorithm) || isLocal(state.trace.algorithm)) return null;
+    if (!nxt || isLimited(state.trace.algorithm) || isRbfs(state.trace.algorithm) || isLocal(state.trace.algorithm) || isAndOr(state.trace.algorithm)) return null;
     if (nxt.event_type === "dequeue" && cur.frontier_ids.length > 1) {
       return { type: "pop", stepIdx: idx, answerId: nxt.cur_id, answered: false };
     }
@@ -4151,6 +5015,18 @@
       "Hill-Climbing (Leo đồi – Steepest-Ascent): tối đa hóa <b>VALUE(s) = −h(s)</b>. Chỉ giữ 1 trạng thái <b>current</b> (bộ nhớ O(1)), luôn nhảy sang láng giềng tốt nhất và dừng ngay khi không còn láng giềng nào tốt hơn (dễ kẹt ở cực trị địa phương hoặc plateau).",
     simulated_annealing:
       "Simulated Annealing (Tôi luyện mô phỏng): chọn <b>ngẫu nhiên 1 láng giềng</b>. Nếu <b>ΔE = VALUE(next) − VALUE(current) &gt; 0</b> thì nhận luôn; ngược lại vẫn có thể nhận với xác suất <b>p = e^(ΔE / T)</b> khi nhiệt độ <b>T = T₀ · α^t</b> giảm dần để thoát cực trị địa phương.",
+    local_beam:
+      "Local Beam Search (Tìm kiếm chùm cục bộ): khởi tạo <b>k trạng thái ngẫu nhiên</b>, ở mỗi vòng sinh toàn bộ láng giềng không trùng của cả k trạng thái rồi giữ lại <b>top k</b> có <b>VALUE = −h</b> cao nhất.",
+    and_or:
+      "AND-OR Graph Search (AIMA mục 4.3): dùng cho môi trường <b>bất định</b> (Erratic Vacuum World — nút <b>AND</b> phải giải đủ mọi kết quả có thể) và trả về <b>kế hoạch có điều kiện</b>. Trên n-Puzzle tất định, mỗi nút AND chỉ có 1 nhánh.",
+    sensorless_bfs:
+      "Sensorless BFS (AIMA mục 4.4): agent <b>không có cảm biến</b>, tìm trên <b>tập niềm tin (belief state)</b> để ra chuỗi hành động chắc chắn đưa mọi trạng thái khả dĩ về đích.",
+    sensorless_dfs:
+      "Sensorless DFS (AIMA mục 4.4): duyệt sâu trên tập niềm tin kèm <b>best_depth</b> và giới hạn <b>max_depth</b>. Bộ nhớ thấp nhưng có thể đi vòng trước khi tìm ra đường.",
+    po_bfs:
+      "Partial-Observable BFS (AIMA mục 4.4): mở rộng theo lớp các belief được phân tách theo cảm biến và <b>lan truyền ngược lời giải</b> (propagate) về gốc ngay khi mọi nhánh con đã solved.",
+    po_dfs:
+      "Partial-Observable DFS (AIMA mục 4.4): tìm kiếm đệ quy <b>OR / AND</b> trên belief state — nút AND phải giải đủ mọi nhóm cảm biến trả về sau mỗi hành động.",
   };
   const algorithm_note = (algorithm) => BF_NOTES[algorithm];
 
@@ -4189,18 +5065,25 @@
     const bf = isBF(state.algorithm);
     const rbfs = isRbfs(state.algorithm);
     const local = isLocal(state.algorithm);
+    const andOr = isAndOr(state.algorithm);
+    const belief = isBelief(state.algorithm);
+    const po = isPo(state.algorithm);
     const inf = bf || rbfs;
     const limited = rec || it;
-    els.graphSearchToggle.disabled = ucs || local;
-    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || local);
-    els.earlyGoalToggle.disabled = ucs || limited || inf || local;
-    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf || local);
+    els.graphSearchToggle.disabled = ucs || local || andOr || belief;
+    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || local || andOr || belief);
+    els.earlyGoalToggle.disabled = ucs || limited || inf || local || andOr || belief;
+    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf || local || andOr || belief);
     els.ucsOptionNote.classList.toggle("hidden", !ucs);
     els.recOptionNote.classList.toggle("hidden", !limited);
-    els.infOptionNote.classList.toggle("hidden", !inf && !local);
+    els.infOptionNote.classList.toggle("hidden", !inf && !local && !andOr && !belief);
     els.heuristicBlock.classList.toggle("hidden", !inf && !local);
     els.saOptionsBlock.classList.toggle("hidden", state.algorithm !== "simulated_annealing");
-    if (inf || local) {
+    els.beamOptionsBlock.classList.toggle("hidden", state.algorithm !== "local_beam");
+    els.beliefOptionsBlock.classList.toggle("hidden", !belief);
+    els.sensorModeWrap.classList.toggle("hidden", !(po && state.problem === "npuzzle"));
+    if (belief) populateBeliefModes();
+    if (inf || local || andOr || belief) {
       els.infOptionNote.innerHTML = rbfs
         ? "RBFS là best-first <b>đệ quy</b>: chỉ giữ MỘT đường đi trong bộ nhớ. Khi f của nhánh đang đi vượt <b>alternative</b> (nhánh anh em tốt nhì) nó <b>quay lui</b>, quên nhánh nhưng ghi nhớ f tốt nhất của nhánh đó, và có thể phải sinh lại nó sau. Kiểm tra đích khi gọi (Late Goal)."
         : algorithm_note(state.algorithm);
@@ -4211,7 +5094,14 @@
         ? "DLS lặp và IDS lặp <b>không đệ quy</b>: một vòng <code>while frontier</code> với ba mảng <b>frontier</b> (ngăn xếp), <b>seen</b> (trạng thái đang chờ trong frontier → tầng) và <b>explored</b> (trạng thái đã xét xong → tầng). Ô bên dưới bật explored + seen (bản tối ưu); tắt đi là Tree Search, mọi nút con đều được push (chưa tối ưu)."
         : "DLS và IDS là thuật toán <b>đệ quy</b>: không có frontier, <b>ngăn xếp lời gọi</b> thay thế nó. Ô bên dưới bật <b>kiểm tra chu trình</b> (bản tối ưu); tắt đi là đúng mã giả gốc (bản chưa tối ưu).";
     }
-    els.depthLimitBlock.classList.toggle("hidden", state.algorithm !== "dls" && state.algorithm !== "dls_it");
+    els.depthLimitBlock.classList.toggle("hidden", state.algorithm !== "dls" && state.algorithm !== "dls_it" && !andOr && state.algorithm !== "sensorless_dfs" && !po);
+    if (els.depthLimitHint) {
+      els.depthLimitHint.textContent = andOr
+        ? "số hành động tối đa trên mỗi nhánh (AND-OR dừng khi len(path) ≥ l)"
+        : belief
+        ? "giới hạn độ sâu l cho tìm kiếm trên tập niềm tin (khuyến nghị 6)"
+        : "tầng (IDS tự tăng 0, 1, 2, ...)";
+    }
     els.graphSearchLabel.textContent = it
       ? "Dùng explored + seen"
       : bf
@@ -4231,9 +5121,9 @@
       ? "Bỏ qua nút con trùng một tổ tiên trên đường đi hiện tại. Tắt đi là đúng mã giả gốc (chưa tối ưu)."
       : "Bỏ qua trạng thái đã gặp. Tắt đi để thấy cây phình to (Tree Search).";
     els.exploredKind.textContent = labels.explored || "đã mở rộng xong";
-    document.getElementById("legendFrontier").textContent = local ? "Trạng thái current" : rec || rbfs ? "Trên ngăn xếp lời gọi" : it ? "Trên ngăn xếp" : bf ? "Trong hàng đợi ưu tiên" : "Trong frontier";
-    document.getElementById("legendExplored").textContent = local ? "Quỹ đạo đã đi" : rbfs ? "Đã quay lui (bị quên)" : rec ? "Đã trả về xong" : it || bf ? "Đã mở rộng" : "Đã duyệt";
-    els.kpiMaxFrontierLabel.textContent = limited || rbfs || local ? labels.frontierTitle : "Hàng đợi dài nhất";
+    document.getElementById("legendFrontier").textContent = state.algorithm === "local_beam" ? "Trong beam (top k)" : local ? "Trạng thái current" : andOr || po ? "Ngăn xếp / hàng đợi belief" : belief ? "Belief chờ xét" : rec || rbfs ? "Trên ngăn xếp lời gọi" : it ? "Trên ngăn xếp" : bf ? "Trong hàng đợi ưu tiên" : "Trong frontier";
+    document.getElementById("legendExplored").textContent = state.algorithm === "local_beam" ? "Bị loại khỏi beam" : local ? "Quỹ đạo đã đi" : andOr || belief ? "Đã xét xong" : rbfs ? "Đã quay lui (bị quên)" : rec ? "Đã trả về xong" : it || bf ? "Đã mở rộng" : "Đã duyệt";
+    els.kpiMaxFrontierLabel.textContent = limited || rbfs || local || andOr || belief ? labels.frontierTitle : "Hàng đợi dài nhất";
     els.seenTitle.textContent = bf ? "reached" : "seen";
     els.seenKind.textContent = bf
       ? state.algorithm === "astar" ? "trạng thái → g nhỏ nhất đã thấy" : "các trạng thái đã từng được sinh"
@@ -4241,9 +5131,37 @@
     if (window.SearchWhatIf) window.SearchWhatIf.reset();
   }
 
+  function populateBeliefModes() {
+    const sel = els.beliefModeSelect;
+    const items = state.problem === "vacuum"
+      ? [
+          { id: "all", label: "Tất cả trạng thái (mù hoàn toàn — 8 với 2 phòng)" },
+          { id: "obs_current", label: "Khớp cảm biến vị trí hiện tại" },
+        ]
+      : [
+          { id: "diff_blank", label: "2 bảng khác vị trí ô trống ((2,1) & (1,2))" },
+          { id: "same_blank", label: "2 bảng cùng ô trống (1,1) — kiểm chứng cảm biến" },
+          { id: "three_boards", label: "3 bảng khả dĩ (quan sát belief thu gọn)" },
+          { id: "current", label: "Bảng hiện tại + 1 bước trượt kế bên" },
+        ];
+    const sig = state.problem + "|" + items.map((x) => x.id).join(",");
+    if (sel.dataset.signature !== sig) {
+      sel.innerHTML = "";
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = item.label;
+        sel.appendChild(opt);
+      }
+      sel.dataset.signature = sig;
+    }
+  }
+
   async function setProblem(problem, { run = true } = {}) {
     state.problem = problem;
     populateHeuristics();
+    populateBeliefModes();
+    els.sensorModeWrap.classList.toggle("hidden", !(isPo(state.algorithm) && problem === "npuzzle"));
     els.problemSelector.querySelectorAll(".seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.problem === problem);
     });
@@ -4479,10 +5397,15 @@
       const btn = e.target.closest(".seg-btn");
       if (!btn || btn.dataset.algo === state.algorithm) return;
       state.algorithm = btn.dataset.algo;
+      if ((state.algorithm === "and_or" || isBelief(state.algorithm)) && Number(els.depthLimitInput.value) < 5) {
+        els.depthLimitInput.value = "6";
+      }
       if (window.SearchWhatIf) window.SearchWhatIf.reset();
       updateAlgoLabels();
       runSearch(false);
     });
+    els.beliefModeSelect.addEventListener("change", () => runSearch(false));
+    els.sensorModeSelect.addEventListener("change", () => runSearch(false));
 
     els.vacRoomsSelector.addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
@@ -4536,6 +5459,19 @@
     els.saRandSeedBtn.addEventListener("click", () => {
       els.saSeedInput.value = String(Math.floor(Math.random() * 900000) + 1);
       if (state.algorithm === "simulated_annealing" || (state.compare.enabled && state.compare.algos.includes("simulated_annealing"))) {
+        runSearch(false);
+      }
+    });
+    for (const inp of [els.beamKInput, els.beamSeedInput]) {
+      inp.addEventListener("change", () => {
+        if (state.algorithm === "local_beam" || (state.compare.enabled && state.compare.algos.includes("local_beam"))) {
+          runSearch(false);
+        }
+      });
+    }
+    els.beamRandSeedBtn.addEventListener("click", () => {
+      els.beamSeedInput.value = String(Math.floor(Math.random() * 900000) + 1);
+      if (state.algorithm === "local_beam" || (state.compare.enabled && state.compare.algos.includes("local_beam"))) {
         runSearch(false);
       }
     });

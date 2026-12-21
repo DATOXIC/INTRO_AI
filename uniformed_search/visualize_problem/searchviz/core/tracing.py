@@ -9,10 +9,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from .and_or import and_or_trace
+from .belief import belief_trace
 from .engine import Engine
 from .models import (
     ALGORITHMS,
+    AND_OR_ALGORITHMS,
+    BELIEF_ALGORITHMS,
     BEST_FIRST_ALGORITHMS,
+    DEFAULT_BEAM_K,
+    DEFAULT_BEAM_SEED,
     DEFAULT_DEPTH_LIMIT,
     DEFAULT_SA_ALPHA,
     DEFAULT_SA_SEED,
@@ -46,6 +52,8 @@ def search_trace(
     sa_t0: float = DEFAULT_SA_T0,
     sa_alpha: float = DEFAULT_SA_ALPHA,
     sa_seed: int = DEFAULT_SA_SEED,
+    beam_k: int = DEFAULT_BEAM_K,
+    beam_seed: int = DEFAULT_BEAM_SEED,
 ) -> dict[str, Any]:
     """Chạy thuật toán có ghi vết trên ``domain`` và trả về toàn bộ vết từng dòng mã giả.
 
@@ -69,6 +77,14 @@ def search_trace(
         raise ValueError(f"Thuật toán phải thuộc {ALGORITHMS}, nhận được: {algorithm!r}")
     if not (1 <= max_nodes <= 3000):
         raise ValueError("max_nodes phải nằm trong khoảng [1, 3000].")
+    if algorithm in BELIEF_ALGORITHMS:
+        if not (0 <= depth_limit <= MAX_DEPTH_LIMIT):
+            raise ValueError(f"depth_limit phải nằm trong khoảng [0, {MAX_DEPTH_LIMIT}].")
+        return belief_trace(domain, algorithm=algorithm, max_depth=depth_limit, max_nodes=max_nodes)
+    if algorithm in AND_OR_ALGORITHMS:
+        if not (0 <= depth_limit <= MAX_DEPTH_LIMIT):
+            raise ValueError(f"depth_limit phải nằm trong khoảng [0, {MAX_DEPTH_LIMIT}].")
+        return and_or_trace(domain, max_depth=depth_limit, max_nodes=max_nodes)
     if algorithm in LOCAL_SEARCH_ALGORITHMS:
         return local_search_trace(
             domain,
@@ -78,6 +94,8 @@ def search_trace(
             sa_t0=sa_t0,
             sa_alpha=sa_alpha,
             sa_seed=sa_seed,
+            beam_k=beam_k,
+            beam_seed=beam_seed,
         )
     if algorithm in BEST_FIRST_ALGORITHMS:
         return informed_trace(

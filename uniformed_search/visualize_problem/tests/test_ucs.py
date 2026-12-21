@@ -122,7 +122,12 @@ class TestActionCosts(unittest.TestCase):
                 parent_cost = by_id[node["parent_id"]]["path_cost"] if node["parent_id"] is not None else 0
                 self.assertEqual(node["path_cost"], parent_cost + node["step_cost"], msg=algorithm)
                 if node["action"] is not None:
-                    self.assertEqual(node["step_cost"], NPUZZLE_MOVE_COSTS[node["action"]])
+                    if algorithm in ("and_or", "po_bfs", "po_dfs") and node.get("node_kind") == "or":
+                        self.assertEqual(node["step_cost"], 0)
+                    elif algorithm in ("sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs"):
+                        self.assertIn(node["step_cost"], (0, 1))
+                    else:
+                        self.assertEqual(node["step_cost"], NPUZZLE_MOVE_COSTS[node["action"]])
 
     def test_bfs_reports_the_real_cost_of_its_shortest_path(self) -> None:
         bfs = search_trace(toy_domain(), algorithm="bfs")
@@ -313,7 +318,12 @@ class TestVacuumRooms(unittest.TestCase):
                     domain = make_vacuum_domain(start)
                     expected = dijkstra_cost(start, domain)
                     for algorithm in (
-                        a for a in ALGORITHMS if a not in ("dls", "dls_it", "hill_climbing", "simulated_annealing")
+                        a
+                        for a in ALGORITHMS
+                        if a not in (
+                            "dls", "dls_it", "hill_climbing", "simulated_annealing", "local_beam", "and_or",
+                            "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
+                        )
                     ):
                         res = search_trace(domain, algorithm=algorithm, max_nodes=3000)
                         self.assertEqual(res["status"], "solved", msg=f"{algorithm} {start}")
@@ -409,6 +419,8 @@ class TestApi(unittest.TestCase):
             [
                 "bfs", "dfs", "ucs", "ucs_fast", "dls", "ids", "dls_it", "ids_it",
                 "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
+                "local_beam", "and_or",
+                "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
             ],
         )
         self.assertEqual(res["vacuum_rooms"], list(range(MIN_ROOMS, MAX_ROOMS + 1)))

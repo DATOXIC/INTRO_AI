@@ -22,6 +22,10 @@ class SolveOptions:
     sa_t0: float = 2.0
     sa_alpha: float = 0.98
     sa_seed: int = 42
+    beam_k: int = 3
+    beam_seed: int = 42
+    belief_mode: str = "all"
+    sensor_mode: str = "default"
 
 
 def parse_bool(value: Any, name: str, default: bool) -> bool:
