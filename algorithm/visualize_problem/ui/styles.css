@@ -1227,3 +1227,8 @@ body.present .depth-table { max-height: none; }
   font-size: var(--fs-tiny);
   font-weight: 700;
 }
+
+/* CSP / trò chơi: đưa hình minh họa chính (bản đồ, cây trò chơi) lên đầu */
+.stage-col.focus-csp .stage, .stage-col.focus-adv .stage { display: flex; flex-direction: column; }
+.stage-col.focus-csp #cspBlock, .stage-col.focus-adv #advBlock { order: -1; }
+.stage-col.focus-adv #vizRow { order: -1; }

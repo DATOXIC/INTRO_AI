@@ -24,7 +24,8 @@ def csp_lines(algorithm: str) -> list[dict[str, Any]]:
             ("conflict", "if nconflicts(var, value, assignment) == 0:", 2),
             ("assign", "assign(var, value, assignment)", 3),
             ("recurse", "result = backtrack(assignment); if result: return result", 3),
-            ("unassign", "unassign(var, assignment)  # quay lui", 2),
+            ("unassign", "restore(removals)  # gỡ giá trị vừa thử, thử giá trị kế", 2),
+            ("backtrack", "unassign(var); nbacktracks += 1  # hết giá trị: quay lui", 1),
             ("fail", "return None", 1),
         ]
     elif algorithm == "csp_fc":
@@ -38,7 +39,8 @@ def csp_lines(algorithm: str) -> list[dict[str, Any]]:
             ("fc_prune", "for B in neighbors[var]: prune incompatible b in D[B]", 3),
             ("fc_wipeout", "if D[B] is empty: restore(removals)  # quay lui sớm", 3),
             ("recurse", "result = backtrack(assignment); if result: return result", 3),
-            ("restore", "restore(removals); unassign(var)", 2),
+            ("restore", "restore(removals)  # gỡ giá trị vừa thử, thử giá trị kế", 2),
+            ("backtrack", "unassign(var); nbacktracks += 1  # hết giá trị: quay lui", 1),
             ("fail", "return None", 1),
         ]
     elif algorithm == "csp_ac3":
@@ -53,7 +55,8 @@ def csp_lines(algorithm: str) -> list[dict[str, Any]]:
             ("conflict", "if nconflicts(var, value, assignment) == 0:", 2),
             ("assign", "assign(var, value, assignment)", 3),
             ("recurse", "result = backtrack(assignment); if result: return result", 3),
-            ("unassign", "unassign(var, assignment)  # quay lui", 2),
+            ("unassign", "restore(removals)  # gỡ giá trị vừa thử, thử giá trị kế", 2),
+            ("backtrack", "unassign(var); nbacktracks += 1  # hết giá trị: quay lui", 1),
             ("fail", "return None", 1),
         ]
     else:  # csp_mac
@@ -68,7 +71,8 @@ def csp_lines(algorithm: str) -> list[dict[str, Any]]:
             ("ac3_revise", "if revise(Xi, Xj): prune unsupported values in D[Xi]", 4),
             ("ac3_wipeout", "if D[Xi] is empty: return False  # rỗng miền", 4),
             ("recurse", "result = backtrack(assignment); if result: return result", 3),
-            ("restore", "restore(removals); unassign(var)", 2),
+            ("restore", "restore(removals)  # gỡ giá trị vừa thử, thử giá trị kế", 2),
+            ("backtrack", "unassign(var); nbacktracks += 1  # hết giá trị: quay lui", 1),
             ("fail", "return None", 1),
         ]
     return pack_lines(spec)
@@ -269,12 +273,14 @@ class CspTrace:
         return unassigned[0]
 
     def _find_conflict(self, var: str, val: str, assignment: dict[str, str]) -> str | None:
+        """Như ``nconflicts`` trong notebook: kiểm tra *mọi* hàng xóm đã gán, trả về hàng xóm xung đột đầu tiên."""
+        first: str | None = None
         for nb in self.neighbors[var]:
             if nb in assignment:
                 self.metrics["checks"] += 1
-                if not self.constraints(var, val, nb, assignment[nb]):
-                    return nb
-        return None
+                if not self.constraints(var, val, nb, assignment[nb]) and first is None:
+                    first = nb
+        return first
 
     def _suppose(self, var: str, val: str) -> list[tuple[str, str]]:
         removals = [(var, a) for a in self.curr_domains[var] if a != val]
@@ -285,10 +291,6 @@ class CspTrace:
         for v, val in removals:
             if val not in self.curr_domains[v]:
                 self.curr_domains[v].append(val)
-        # Keep original color order for clean UI display
-        for v in self.variables:
-            order = {c: idx for idx, c in enumerate(self.orig_domains[v])}
-            self.curr_domains[v].sort(key=lambda c: order.get(c, 999))
 
     def _forward_check(
         self,
@@ -525,7 +527,7 @@ class CspTrace:
             self.metrics["assigns"] += 1
             cid = self._register(assignment, cur_id, f"{var}={val}", depth + 1)
             self.stack.append(cid)
-            removals = self._suppose(var, val) if self.algorithm in ("csp_fc", "csp_mac") else []
+            removals = self._suppose(var, val)  # notebook luôn gọi suppose(), kể cả khi không suy diễn
             self._record(
                 "csp_assign",
                 "assign",
@@ -556,19 +558,30 @@ class CspTrace:
             self.stack.pop()
             self.explored_order.append(cid)
             self.nodes[cid]["resolved_step"] = len(self.steps)
-            self.metrics["backtracks"] += 1
             self._record(
-                "csp_backtrack",
+                "csp_undo",
                 "unassign" if self.algorithm in ("csp_bt", "csp_ac3") else "restore",
-                f"Quay lui từ {var} = {val} (#{cid})" + (" & khôi phục miền đã cắt." if removals else "."),
+                f"Gỡ {var} = {val} (#{cid})" + (" & khôi phục miền đã cắt." if self.algorithm in ("csp_fc", "csp_mac") else ", thử giá trị kế."),
                 True,
                 cur_id,
                 assignment,
                 candidate_id=cid,
-                local_vars={"unassign": var, "backtracks": self.metrics["backtracks"]},
+                local_vars={"unassign": var, "val": val},
                 active_var=var,
             )
 
+        # Hết giá trị cho biến này: đây mới là một lần quay lui (nbacktracks trong notebook)
+        self.metrics["backtracks"] += 1
+        self._record(
+            "csp_backtrack",
+            "backtrack",
+            f"'{var}' đã thử hết giá trị mà không hoàn tất được → quay lui (lần {self.metrics['backtracks']}).",
+            True,
+            cur_id,
+            assignment,
+            local_vars={"var": var, "backtracks": self.metrics["backtracks"]},
+            active_var=var,
+        )
         return None
 
 

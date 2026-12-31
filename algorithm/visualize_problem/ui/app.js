@@ -99,7 +99,8 @@
     csp_prune: { text: "CẮT TỈA MIỀN GIÁ TRỊ", cls: "pill-amber" },
     csp_arc: { text: "AC-3 XÉT CUNG (Xi → Xj)", cls: "pill-violet" },
     csp_wipeout: { text: "RỖNG MIỀN (WIPEOUT)", cls: "pill-rose" },
-    csp_backtrack: { text: "QUAY LUI & KHÔI PHỤC", cls: "pill-orange" },
+    csp_undo: { text: "GỠ GIÁ TRỊ VỪA THỬ", cls: "pill-neutral" },
+    csp_backtrack: { text: "HẾT GIÁ TRỊ → QUAY LUI", cls: "pill-orange" },
     adv_call: { text: "GỌI ĐỆ QUY TRÒ CHƠI", cls: "pill-indigo" },
     adv_leaf: { text: "CHẤM ĐIỂM NÚT LÁ", cls: "pill-sky" },
     adv_update: { text: "CẬP NHẬT GIÁ TRỊ v", cls: "pill-emerald" },
@@ -639,7 +640,7 @@
     worker.onmessage = (event) => {
       const msg = event.data;
       if (msg.progress) {
-        showAlert("", "Đang chuẩn bị", msg.progress);
+        showAlert("warn", "Đang chuẩn bị", msg.progress);
         return;
       }
       const pending = workerPending.get(msg.id);
@@ -3204,7 +3205,8 @@
     csp_prune: ["csp", "check"],
     csp_arc: ["csp"],
     csp_wipeout: ["csp", "check"],
-    csp_backtrack: ["csp", "frontier", "explored"],
+    csp_undo: ["csp", "frontier", "explored"],
+    csp_backtrack: ["csp", "frontier", "check"],
     adv_call: ["adv", "frontier", "cur"],
     adv_leaf: ["adv", "cur"],
     adv_update: ["adv", "cur", "child"],
@@ -3227,6 +3229,8 @@
 
   function applyFocus(eventType) {
     const zones = new Set(FOCUS_ZONES[eventType] || []);
+    if (zones.size && isCsp(state.algorithm)) zones.add("csp");
+    if (zones.size && isAdv(state.algorithm)) zones.add("adv");
     document.querySelectorAll("[data-zone]").forEach((el) => {
       el.classList.toggle("zone-focus", zones.has(el.dataset.zone));
     });
@@ -3269,8 +3273,11 @@
     el.querySelector(".check-text").innerHTML = html;
     const chip = el.querySelector(".check-answer");
     if (!chip) return;
+    // answers là cặp [đạt, hỏng] hoặc một chuỗi ghi sẵn câu trả lời của đúng bước này
     chip.textContent =
-      status === "pass" ? answers[0] : status === "fail" ? answers[1] : status === "hit" ? "CÓ" : status === "skipped" ? "bỏ qua" : "—";
+      typeof answers === "string" && answers
+        ? answers
+        : status === "pass" ? answers[0] : status === "fail" ? answers[1] : status === "hit" ? "CÓ" : status === "skipped" ? "bỏ qua" : "—";
   }
 
   function renderChecklistRec(step, cfg) {
@@ -4339,6 +4346,62 @@
     }
   }
 
+  const KPI_DEFAULT_LABELS = ["Đã mở rộng", "Đã sinh", "Bị bỏ qua (trùng)", null, "Lời giải · nhánh TB", "Chi phí lời giải"];
+
+  // CSP và trò chơi không có "nút trùng" hay "chi phí lời giải" nên dùng bộ số liệu của chính chúng
+  function kpiItems(step, trace, algorithm) {
+    const m = step.metrics;
+    const done = state.currentStep >= trace.steps.length - 1;
+    if (isCsp(algorithm)) {
+      const assigned = Object.keys((step.csp_panel || {}).assignment || {}).length;
+      const total = (trace.csp_map || { variables: [] }).variables.length;
+      return [
+        ["Đã gán", `${assigned} / ${total} vùng`],
+        ["Phép gán", m.assigns ?? 0],
+        ["Quay lui", m.backtracks ?? 0],
+        ["Kiểm tra ràng buộc", m.checks ?? 0],
+        ["Giá trị bị cắt", m.pruned ?? 0],
+        ["Kết quả", !done ? "đang giải" : trace.status === "solved" ? "tô xong" : trace.status === "failure" ? "vô nghiệm" : "chạm giới hạn"],
+      ];
+    }
+    const panel = step.adv_panel || {};
+    const window_ = algorithm === "alpha_beta" ? `${panel.alpha ?? "—"} / ${panel.beta ?? "—"}` : "—";
+    return [
+      ["Nút đã mở", m.expanded ?? 0],
+      ["Lá đã chấm", m.leaves_eval ?? 0],
+      ["Nhánh bị cắt ✂", algorithm === "alpha_beta" ? m.pruned_branches ?? 0 : "không cắt"],
+      ["α / β", window_],
+      ["v của nút đang xét", panel.v ?? "—"],
+      ["Giá trị gốc v* · nước đi", done && trace.status === "solved" ? `${trace.root_value} · ${trace.best_action || "—"}` : "chưa xong"],
+    ];
+  }
+
+  function renderKpis(step, trace, algorithm) {
+    const cards = [...document.querySelectorAll("#statbar .kpi-card")];
+    const special = isCsp(algorithm) || isAdv(algorithm);
+    const stageCol = els.stage.parentElement;
+    stageCol.classList.toggle("focus-csp", isCsp(algorithm));
+    stageCol.classList.toggle("focus-adv", isAdv(algorithm));
+    if (special) {
+      kpiItems(step, trace, algorithm).forEach(([label, value], i) => {
+        cards[i].querySelector(".kpi-label").textContent = label;
+        cards[i].querySelector(".kpi-val").textContent = String(value);
+      });
+      return;
+    }
+    cards.forEach((card, i) => {
+      if (KPI_DEFAULT_LABELS[i]) card.querySelector(".kpi-label").textContent = KPI_DEFAULT_LABELS[i];
+    });
+    const m = step.metrics;
+    els.kpiExpanded.textContent = String(m.expanded);
+    els.kpiGenerated.textContent = String(m.generated);
+    els.kpiSkipped.textContent = String(m.skipped_explored + m.skipped_frontier + (m.skipped_stale || 0));
+    els.kpiMaxFrontier.textContent = String(m.max_frontier_size);
+    const solLen = trace.summary.solution_length !== null ? `${trace.summary.solution_length} bước` : "chưa có";
+    els.kpiSolutionBranch.textContent = `${solLen} · b≈${trace.summary.avg_branching_factor}`;
+    els.kpiCost.textContent = trace.summary.solution_cost !== null && trace.summary.solution_cost !== undefined ? String(trace.summary.solution_cost) : "chưa có";
+  }
+
   function renderStep() {
     const trace = state.trace;
     if (trace && trace.compare) {
@@ -4478,14 +4541,7 @@
     renderCspPanel(step, trace, algorithm);
     renderAdvPanel(step, trace, algorithm);
 
-    const m = step.metrics;
-    els.kpiExpanded.textContent = String(m.expanded);
-    els.kpiGenerated.textContent = String(m.generated);
-    els.kpiSkipped.textContent = String(m.skipped_explored + m.skipped_frontier + (m.skipped_stale || 0));
-    els.kpiMaxFrontier.textContent = String(m.max_frontier_size);
-    const solLen = trace.summary.solution_length !== null ? `${trace.summary.solution_length} bước` : "chưa có";
-    els.kpiSolutionBranch.textContent = `${solLen} · b≈${trace.summary.avg_branching_factor}`;
-    els.kpiCost.textContent = trace.summary.solution_cost !== null && trace.summary.solution_cost !== undefined ? String(trace.summary.solution_cost) : "chưa có";
+    renderKpis(step, trace, algorithm);
     els.solvFormula.textContent = solv.formula;
     els.solvExplanation.textContent = solv.explanation;
 
@@ -4525,7 +4581,7 @@
       );
     } else if (data.status === "solved") {
       showAlert(
-        graph ? "" : "warn",
+        graph ? "success" : "warn",
         `${algoName} tìm thấy lời giải ${sm.solution_length} bước${data.iterations ? ` ở vòng giới hạn l = ${data.iterations - 1}` : ""}.`,
         `Đã sinh ${sm.nodes_generated} nút, mở rộng ${sm.nodes_expanded} lần, ngăn xếp dài nhất ${sm.max_frontier_size}. ${mode}`
       );
@@ -4550,7 +4606,7 @@
         ? " Greedy chỉ nhìn h nên lời giải có thể KHÔNG tối ưu: thử so sánh với A*."
         : "";
       showAlert(
-        graph ? "" : "warn",
+        graph ? "success" : "warn",
         `${algoName} tìm thấy lời giải ${sm.solution_length} bước, chi phí ${sm.solution_cost}.`,
         `${detail}${hName}${note}${graph ? "" : " " + optionOff}`
       );
@@ -4572,7 +4628,7 @@
     const mode = data.nondeterministic ? "môi trường bất định (Erratic Vacuum World)" : "môi trường tất định";
     if (data.status === "solved") {
       showAlert(
-        "",
+        "success",
         `${algoName} tìm được kế hoạch có điều kiện (độ sâu tệ nhất ${data.plan_depth} hành động).`,
         `Chạy trên ${mode}, max_depth = ${data.depth_limit}. Đã sinh ${sm.nodes_generated} nút (OR + AND), mở rộng ${sm.nodes_expanded} nút OR.`
       );
@@ -4606,7 +4662,7 @@
     const finalNode = data.final_node_id !== null && data.final_node_id !== undefined ? data.nodes[data.final_node_id] : null;
     if (data.status === "solved") {
       showAlert(
-        "",
+        "success",
         `${algoName} đạt ĐÍCH sau ${sm.solution_length} bước (chi phí ${sm.solution_cost}).`,
         `Đã xét ${sm.nodes_expanded} lượt, sinh ${sm.nodes_generated} nút, ${memNote}${saExtra}${hName}`
       );
@@ -4682,7 +4738,7 @@
       } else if (data.adversarial) {
         const st = data.adv_stats || {};
         showAlert(
-          "",
+          "success",
           `${algoName}: v* = ${data.root_value} · chọn nước đi '${data.best_action || "—"}'.`,
           `Đã mở ${st.expanded} nút, chấm ${st.leaves} lá` + (data.algorithm === "alpha_beta" ? `, cắt tỉa ✂ ${st.pruned} nhánh.` : ".")
         );
@@ -4690,7 +4746,7 @@
         const cs = data.csp_stats || {};
         if (data.status === "solved") {
           showAlert(
-            "",
+            "success",
             `${algoName} đã tô màu hợp lệ toàn bộ bản đồ (${data.num_colors} màu)!`,
             `Phép gán: ${cs.assigns} · Quay lui: ${cs.backtracks} · Kiểm tra ràng buộc: ${cs.checks} · Cắt tỉa miền: ${cs.pruned}.`
           );
@@ -4705,7 +4761,7 @@
         const sm = data.summary;
         if (data.status === "solved") {
           showAlert(
-            "",
+            "success",
             `${algoName} giải được từ tập niềm tin |b₀| = ${data.initial_belief_size} (độ sâu ${sm.solution_length}).`,
             `Đã mở rộng ${sm.nodes_expanded} belief, sinh ${sm.nodes_generated} nút.`
           );
@@ -4748,7 +4804,7 @@
         );
       } else if (data.recursive && data.status === "solved") {
         showAlert(
-          data.config.graph_search ? "" : "warn",
+          data.config.graph_search ? "success" : "warn",
           `${algoName} tìm thấy lời giải ${data.summary.solution_length} bước${data.iterations ? ` ở vòng giới hạn l = ${data.iterations - 1}` : ""}.`,
           `Đã sinh ${data.summary.nodes_generated} nút, mở rộng ${data.summary.nodes_expanded} lần, ngăn xếp sâu nhất ${data.summary.max_frontier_size}.` +
             (data.config.graph_search ? " Đang bật kiểm tra chu trình (bản tối ưu)." : " Đang tắt kiểm tra chu trình (đúng mã giả gốc, chưa tối ưu).")
@@ -4810,7 +4866,13 @@
     greedy: "#b45309", astar: "#15803d", rbfs: "#6d28d9",
     hill_climbing: "#d97706", simulated_annealing: "#e11d48",
     local_beam: "#0284c7", and_or: "#7c3aed",
+    csp_bt: "#4f46e5", csp_fc: "#0d9488", csp_ac3: "#ea580c", csp_mac: "#9333ea",
+    minimax: "#4f46e5", alpha_beta: "#15803d", expectimax: "#b45309",
   };
+  const CSP_ORDER = ["csp_bt", "csp_fc", "csp_ac3", "csp_mac"];
+  const ADV_ORDER = ["minimax", "alpha_beta", "expectimax"];
+  // Mỗi loại bài toán chỉ so sánh được các thuật toán chạy được trên nó
+  const compareList = () => (state.problem === "map_coloring" ? CSP_ORDER : state.problem === "adversarial" ? ADV_ORDER : ALGO_ORDER);
   const CMP_HEAD = 3;
   const CMP_TAIL = 4;
 
@@ -4879,6 +4941,59 @@
     return { text: "✕ Không có lời giải", cls: "pill-rose" };
   }
 
+  const runKind = (r) => (r.trace.csp ? "csp" : r.trace.adversarial ? "adv" : "search");
+
+  function cspAdvRows(kind) {
+    if (kind === "csp") {
+      const cs = (r) => r.trace.csp_stats || {};
+      return [
+        { label: "Kết quả", get: (r) => (r.trace.status === "solved" ? "✓ Tô xong" : r.trace.status === "failure" ? "✕ Vô nghiệm" : "⚠ Chạm giới hạn"), plain: true },
+        { label: "Phép gán", get: (r) => cs(r).assigns, compare: true },
+        { label: "Quay lui", get: (r) => cs(r).backtracks, compare: true },
+        { label: "Kiểm tra ràng buộc", get: (r) => cs(r).checks, compare: true },
+        { label: "Giá trị bị cắt khỏi miền", get: (r) => cs(r).pruned, compare: false },
+      ];
+    }
+    const st = (r) => r.trace.adv_stats || {};
+    return [
+      { label: "Giá trị gốc v*", get: (r) => r.trace.root_value, compare: false },
+      { label: "Nước đi chọn", get: (r) => r.trace.best_action, plain: true },
+      { label: "Nút đã mở", get: (r) => st(r).expanded, compare: true },
+      { label: "Lá đã chấm", get: (r) => st(r).leaves, compare: true },
+      { label: "Nhánh bị cắt ✂", get: (r) => st(r).pruned, compare: false },
+    ];
+  }
+
+  function cspAdvInsight(a, b) {
+    const name = (r) => ALGO_LABELS[r.algorithm].name;
+    const fewer = (label, va, vb) =>
+      va === vb ? `Cả hai cùng ${va} ${label}.` : `${va < vb ? name(a) : name(b)} cần ít ${label} hơn (${Math.min(va, vb)} so với ${Math.max(va, vb)}).`;
+    if (runKind(a) === "csp") {
+      const [x, y] = [a.trace.csp_stats, b.trace.csp_stats];
+      return [
+        a.trace.status === "failure" && b.trace.status === "failure"
+          ? "Cả hai đều kết luận bản đồ này vô nghiệm; khác nhau ở công sức bỏ ra để biết điều đó."
+          : "Cả hai tìm ra cách tô hợp lệ; khác nhau ở công sức tìm kiếm.",
+        fewer("phép gán", x.assigns, y.assigns),
+        fewer("lần quay lui", x.backtracks, y.backtracks),
+        fewer("lần kiểm tra ràng buộc", x.checks, y.checks),
+        "Cắt tỉa miền (FC, AC-3, MAC) tốn thêm lần kiểm tra mỗi bước để đổi lấy ít nhánh sai hơn; trên bản đồ nhỏ chưa chắc đã lời.",
+      ];
+    }
+    const [x, y] = [a.trace.adv_stats, b.trace.adv_stats];
+    const lines = [];
+    if (a.algorithm === "expectimax" || b.algorithm === "expectimax") {
+      lines.push(
+        `${name(a)} cho v* = ${a.trace.root_value}, ${name(b)} cho v* = ${b.trace.root_value}. Expectimax coi đối thủ chơi ngẫu nhiên (lấy kỳ vọng) thay vì chọn nước tệ nhất cho MAX, nên giá trị và nước đi có thể khác.`
+      );
+    } else {
+      lines.push(`Cả hai cùng giá trị gốc v* = ${a.trace.root_value}: cắt tỉa Alpha-Beta không làm đổi kết quả Minimax.`);
+    }
+    lines.push(fewer("lá phải chấm", x.leaves, y.leaves));
+    lines.push(fewer("nút phải mở", x.expanded, y.expanded));
+    return lines;
+  }
+
   function renderCompareSummary() {
     const runs = state.compare.runs;
     const bothSolved = runs.length === 2 && runs.every((r) => r.trace.status === "solved");
@@ -4894,13 +5009,16 @@
       { label: "Nút bị bỏ qua", get: total, compare: false },
     ];
 
+    const kind = runKind(runs[0]);
+    const comparable = kind === "search" ? bothSolved : runs.every((r) => r.trace.status === runs[0].trace.status);
+    const shownRows = kind === "search" ? rows : cspAdvRows(kind);
     let html = "<thead><tr><th></th>";
     for (const r of runs) html += `<th class="cmp-${r.algorithm}">${ALGO_LABELS[r.algorithm].name}</th>`;
     html += "</tr></thead><tbody>";
-    for (const row of rows) {
+    for (const row of shownRows) {
       const vals = runs.map((r) => row.get(r));
       let bestIdx = -1;
-      if (row.compare && bothSolved && vals[0] !== vals[1]) bestIdx = vals[0] < vals[1] ? 0 : 1;
+      if (row.compare && comparable && vals[0] !== vals[1]) bestIdx = vals[0] < vals[1] ? 0 : 1;
       html += `<tr><td>${row.label}</td>`;
       vals.forEach((v, i) => {
         const shown = v === null || v === undefined ? "—" : v;
@@ -4916,6 +5034,16 @@
     const lines = [];
     const name = (r) => ALGO_LABELS[r.algorithm].name;
     const sm = (r) => r.trace.summary;
+
+    if (runKind(a) !== "search") {
+      els.cmpInsight.innerHTML = "";
+      for (const text of cspAdvInsight(a, b)) {
+        const li = document.createElement("li");
+        li.textContent = text;
+        els.cmpInsight.appendChild(li);
+      }
+      return;
+    }
 
     for (const r of [a, b]) {
       const cfg = r.trace.config;
@@ -5059,10 +5187,19 @@
     const solved = trace.status === "solved";
     const cur = k >= 1 ? nodes[trace.steps[run.dequeueIdx[k - 1]].cur_id] : nodes[0];
 
-    const res = done ? resultLabel(trace.status) : { text: "đang chạy", cls: "pill-neutral" };
+    const res = !done ? { text: "đang chạy", cls: "pill-neutral" }
+      : trace.adversarial && solved ? { text: "✓ Đã tính v*", cls: "pill-emerald" }
+      : trace.csp && solved ? { text: "✓ Tô xong", cls: "pill-emerald" }
+      : trace.csp && trace.status === "failure" ? { text: "✕ Vô nghiệm", cls: "pill-rose" }
+      : resultLabel(trace.status);
     side.status.textContent = res.text;
     side.status.className = `cmp-status status-pill ${res.cls}`;
-    side.live.textContent = `mở rộng ${step.metrics.expanded} · sinh ${step.metrics.generated} · explored ${step.explored_ids.length} · bỏ qua ${step.metrics.skipped_explored + step.metrics.skipped_frontier}`;
+    const kind = runKind(run);
+    side.live.textContent = kind === "csp"
+      ? `gán ${step.metrics.assigns} · quay lui ${step.metrics.backtracks} · kiểm tra ${step.metrics.checks} · cắt ${step.metrics.pruned}`
+      : kind === "adv"
+      ? `mở ${step.metrics.expanded} · lá ${step.metrics.leaves_eval} · cắt ✂ ${step.metrics.pruned_branches}`
+      : `mở rộng ${step.metrics.expanded} · sinh ${step.metrics.generated} · explored ${step.explored_ids.length} · bỏ qua ${step.metrics.skipped_explored + step.metrics.skipped_frontier}`;
 
     drawSearchTree(side.tree, trace, stepIdx, { transform: null, pinnedId: null, showPruned: true, interactive: false });
 
@@ -5074,7 +5211,7 @@
         if (nodes[id].parent_id === cur.id && nodes[id].created_step > startIdx) fresh.add(id);
       }
     }
-    const nextIdx = run.algorithm === "dfs" ? ids.length - 1 : 0;
+    const nextIdx = run.algorithm === "dfs" || kind !== "search" ? ids.length - 1 : 0;
     side.fcount.textContent = String(ids.length);
     renderCardStrip(side.frontier, ids, nodes, {
       head: CMP_HEAD,
@@ -5112,7 +5249,12 @@
           ? `Nút CŨ #${shown.id} bị bỏ qua · ${where}`
           : `Nút vừa mở rộng #${shown.id} · ${where}`;
 
-    if (done && solved) {
+    if (done && solved && kind !== "search") {
+      side.solution.textContent = kind === "csp"
+        ? `Nghiệm: ${trace.solution_ids.slice(1).map((id) => nodes[id].action).join(" · ")}`
+        : `Nước đi chọn: ${trace.best_action || "—"} (v* = ${trace.root_value})`;
+      side.solution.classList.remove("hidden");
+    } else if (done && solved) {
       const path = trace.solution_ids.slice(1).map((id) => MOVE_ARROWS[nodes[id].action] || nodes[id].action);
       side.solution.textContent = path.length
         ? `Lời giải (${path.length} bước, chi phí ${trace.summary.solution_cost}): ${path.join(" ")}`
@@ -5232,6 +5374,12 @@
     els.runBtn.textContent = "Đang chạy...";
     try {
       const base = buildPayload(forceRun);
+      // Đổi bài toán khi đang so sánh: chọn lại cặp thuật toán hợp lệ cho bài mới
+      if (!state.compare.algos.every((key) => compareList().includes(key))) {
+        state.compare.algos = state.problem === "map_coloring" ? ["csp_bt", "csp_mac"]
+          : state.problem === "adversarial" ? ["minimax", "alpha_beta"] : ["bfs", "dfs"];
+      }
+      syncComparePickers();
       const results = await Promise.all(
         state.compare.algos.map((algorithm) =>
           apiJson("/api/solve", { method: "POST", body: JSON.stringify({ ...base, algorithm }) })
@@ -5280,19 +5428,19 @@
   }
 
   function populateComparePickers() {
+    syncComparePickers();
+  }
+
+  function syncComparePickers() {
     for (const sel of [els.cmpAlgoA, els.cmpAlgoB]) {
       sel.innerHTML = "";
-      for (const key of ALGO_ORDER) {
+      for (const key of compareList()) {
         const opt = document.createElement("option");
         opt.value = key;
         opt.textContent = ALGO_LABELS[key].name;
         sel.appendChild(opt);
       }
     }
-    syncComparePickers();
-  }
-
-  function syncComparePickers() {
     els.cmpAlgoA.value = state.compare.algos[0];
     els.cmpAlgoB.value = state.compare.algos[1];
   }
@@ -5300,7 +5448,7 @@
   function onComparePicked(side) {
     const picked = [els.cmpAlgoA.value, els.cmpAlgoB.value];
     if (picked[0] === picked[1]) {
-      picked[1 - side] = ALGO_ORDER.find((key) => key !== picked[side]);
+      picked[1 - side] = compareList().find((key) => key !== picked[side]);
     }
     state.compare.algos = picked;
     syncComparePickers();
@@ -5328,7 +5476,11 @@
     document.querySelector(".app-shell").classList.toggle("compare-on", on);
     document.body.classList.toggle("compare-on", on);
     if (on) {
-      state.compare.algos = isBeam(state.algorithm)
+      state.compare.algos = isCsp(state.algorithm)
+        ? (state.algorithm === "csp_bt" ? ["csp_bt", "csp_mac"] : ["csp_bt", state.algorithm])
+        : isAdv(state.algorithm)
+        ? (state.algorithm === "expectimax" ? ["minimax", "expectimax"] : ["minimax", "alpha_beta"])
+        : isBeam(state.algorithm)
         ? ["hill_climbing", "local_beam"]
         : isLocal(state.algorithm)
         ? ["hill_climbing", "simulated_annealing"]
