@@ -8,15 +8,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from .adversarial import adversarial_lines
 from .and_or import and_or_lines
 from .belief import belief_lines
+from .csp import csp_lines
 from .informed import best_first_lines
 from .iterative import iterative_lines
 from .local_search import local_search_lines
 from .models import (
+    ADVERSARIAL_ALGORITHMS,
     AND_OR_ALGORITHMS,
     BELIEF_ALGORITHMS,
     BEST_FIRST_ALGORITHMS,
+    CSP_ALGORITHMS,
     ITERATIVE_ALGORITHMS,
     LOCAL_SEARCH_ALGORITHMS,
     RECURSIVE_ALGORITHMS,
@@ -34,6 +38,10 @@ def get_source_lines(
     edits: Any = None,
 ) -> list[dict[str, Any]]:
     """Các dòng mã giả có đánh số, khớp với tùy chọn đang chọn (và chỉnh sửa nếu có)."""
+    if algorithm in ADVERSARIAL_ALGORITHMS:
+        return adversarial_lines(algorithm)
+    if algorithm in CSP_ALGORITHMS:
+        return csp_lines(algorithm)
     if algorithm in BELIEF_ALGORITHMS:
         return belief_lines(algorithm)
     if algorithm in AND_OR_ALGORITHMS:

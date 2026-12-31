@@ -26,6 +26,8 @@ class SolveOptions:
     beam_seed: int = 42
     belief_mode: str = "all"
     sensor_mode: str = "default"
+    csp_colors: int = 3
+    csp_var_order: str = "static"
 
 
 def parse_bool(value: Any, name: str, default: bool) -> bool:

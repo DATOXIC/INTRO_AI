@@ -121,6 +121,26 @@
       test: (s) => s.event_type === "po_propagate",
       why: () => "PO-BFS vừa lan truyền ngược trạng thái solved về belief tổ tiên",
     },
+    event_csp_prune: {
+      label: "CSP cắt tỉa miền giá trị", noValue: true,
+      test: (s) => s.event_type === "csp_prune",
+      why: () => "Forward Checking / AC-3 vừa loại bỏ một màu khỏi miền giá trị",
+    },
+    event_csp_wipeout: {
+      label: "CSP rỗng miền (Domain Wipeout)", noValue: true,
+      test: (s) => s.event_type === "csp_wipeout",
+      why: () => "Một biến bị rỗng miền (∅) → quay lui sớm",
+    },
+    event_csp_backtrack: {
+      label: "CSP quay lui", noValue: true,
+      test: (s) => s.event_type === "csp_backtrack",
+      why: () => "CSP vừa hủy gán và quay lui lên biến trước",
+    },
+    event_adv_prune: {
+      label: "Alpha-Beta cắt tỉa nhánh (✂)", noValue: true,
+      test: (s) => s.event_type === "adv_prune",
+      why: () => "Alpha-Beta vừa cắt bỏ nhánh thừa do v ≥ β hoặc v ≤ α",
+    },
   };
 
   const state = {
@@ -177,6 +197,63 @@
     const it = algo === "dls_it" || algo === "ids_it";
     const bf = algo === "greedy" || algo === "astar";
     const defs = [];
+
+    if (algo === "csp_bt" || algo === "csp_fc" || algo === "csp_ac3" || algo === "csp_mac") {
+      const edges = (t.csp_map && t.csp_map.edges) || [];
+      const out = [
+        {
+          label: "Mọi phép gán hợp lệ không có 2 vùng kề trùng màu",
+          tip: "Ràng buộc Map Coloring: với mọi cạnh (u, v), nếu cả hai đã gán thì màu(u) ≠ màu(v).",
+          check: (step, mem) => {
+            if (step.event_type !== "csp_assign" && step.event_type !== "goal_late") return true;
+            const asgn = (step.csp_panel && step.csp_panel.assignment) || {};
+            for (const [u, v] of edges) {
+              if (asgn[u] && asgn[v] && asgn[u] === asgn[v]) {
+                mem.bad = `${u} và ${v} kề nhau nhưng cùng màu ${asgn[u]}`;
+                return false;
+              }
+            }
+            return true;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "csp_assign" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
+
+    if (algo === "minimax" || algo === "alpha_beta" || algo === "expectimax") {
+      const out = [
+        {
+          label: "Các nhánh bị cắt tỉa (✂) không bao giờ bị mở rộng",
+          tip: "Alpha-Beta bỏ qua hoàn toàn cây con của nhánh bị cắt.",
+          check: (step, mem) => {
+            if (step.cur_id === null || step.cur_id === undefined) return true;
+            const n = t.nodes[step.cur_id];
+            const ok = !n || !n.pruned;
+            mem.bad = ok ? null : `nút #${n.id} đã bị cắt nhưng vẫn bị mở rộng`;
+            return ok;
+          },
+        },
+      ];
+      return out.map((d) => ({ ...d, mem: {}, violation: null, popsSeen: 0, firstPop: null })).map((inv) => {
+        for (let i = 0; i < t.steps.length; i += 1) {
+          const s = t.steps[i];
+          if (s.event_type === "adv_call" && inv.firstPop === null) inv.firstPop = i;
+          if (inv.violation) continue;
+          if (!inv.check(s, inv.mem)) inv.violation = { step: i, text: inv.mem.bad };
+        }
+        if (inv.firstPop === null && t.steps.length > 0) inv.firstPop = 0;
+        return inv;
+      });
+    }
 
     if (algo === "sensorless_bfs") {
       const out = [
@@ -879,6 +956,8 @@
       "hc_move", "hc_local_max", "sa_accept", "sa_accept_worse", "sa_reject", "sa_cooled",
       "beam_round", "beam_select", "ao_or_call", "ao_goal", "ao_and_fail", "ao_and_solved",
       "belief_shrink", "po_propagate",
+      "csp_select", "csp_assign", "csp_wipeout", "csp_backtrack",
+      "adv_call", "adv_leaf", "adv_prune",
     ]);
     let i = host().getStep() + 1;
     while (i < t.steps.length - 1 && !boundary.has(t.steps[i].event_type)) i += 1;

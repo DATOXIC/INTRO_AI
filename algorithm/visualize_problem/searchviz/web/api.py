@@ -13,8 +13,10 @@ from __future__ import annotations
 from typing import Any
 
 from ..core import (
+    ADVERSARIAL_ALGORITHMS,
     ALGORITHMS,
     BELIEF_ALGORITHMS,
+    CSP_ALGORITHMS,
     DEFAULT_AND_OR_MAX_DEPTH,
     DEFAULT_BEAM_K,
     DEFAULT_BEAM_SEED,
@@ -69,6 +71,14 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
     sensor_mode = payload.get("sensor_mode", "default")
     if not isinstance(sensor_mode, str) or sensor_mode not in ("default", "blank", "blank_right"):
         raise ValueError("Tham số 'sensor_mode' không hợp lệ.")
+    csp_colors = parse_int(payload.get("csp_colors"), "csp_colors", 3, 2, 4)
+    csp_var_order = payload.get("csp_var_order", "static")
+    if not isinstance(csp_var_order, str) or csp_var_order not in ("static", "mrv"):
+        raise ValueError("Tham số 'csp_var_order' phải là 'static' hoặc 'mrv'.")
+    if algorithm in CSP_ALGORITHMS and problem_kind != "map_coloring":
+        raise ValueError("Thuật toán CSP (Backtracking, Forward Checking, AC-3, MAC) chỉ chạy trên bài toán Map Coloring.")
+    if algorithm in ADVERSARIAL_ALGORITHMS and problem_kind != "adversarial":
+        raise ValueError("Thuật toán Adversarial (Minimax, Alpha-Beta, Expectimax) chỉ chạy trên bài toán Trò chơi (Adversarial).")
     options = SolveOptions(
         algorithm=algorithm,
         graph_search=parse_bool(payload.get("graph_search"), "graph_search", True),
@@ -85,6 +95,8 @@ def _solve(payload: dict[str, Any]) -> dict[str, Any]:
         beam_seed=parse_int(payload.get("beam_seed"), "beam_seed", DEFAULT_BEAM_SEED, 0, 999_999),
         belief_mode=belief_mode,
         sensor_mode=sensor_mode,
+        csp_colors=csp_colors,
+        csp_var_order=csp_var_order,
     )
     return PROBLEMS[problem_kind].solve(payload, options)
 

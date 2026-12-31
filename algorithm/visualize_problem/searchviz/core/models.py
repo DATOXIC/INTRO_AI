@@ -16,6 +16,8 @@ ALGORITHMS = (
     "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
     "local_beam", "and_or",
     "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
+    "csp_bt", "csp_fc", "csp_ac3", "csp_mac",
+    "minimax", "alpha_beta", "expectimax",
 )
 UCS_ALGORITHMS = ("ucs", "ucs_fast")
 RECURSIVE_ALGORITHMS = ("dls", "ids")
@@ -26,6 +28,8 @@ AND_OR_ALGORITHMS = ("and_or",)
 SENSORLESS_ALGORITHMS = ("sensorless_bfs", "sensorless_dfs")
 PO_ALGORITHMS = ("po_bfs", "po_dfs")
 BELIEF_ALGORITHMS = SENSORLESS_ALGORITHMS + PO_ALGORITHMS
+CSP_ALGORITHMS = ("csp_bt", "csp_fc", "csp_ac3", "csp_mac")
+ADVERSARIAL_ALGORITHMS = ("minimax", "alpha_beta", "expectimax")
 INFORMED_ALGORITHMS = ("greedy", "astar", "rbfs")
 CUTOFF = "cutoff"
 DEFAULT_DEPTH_LIMIT = 3
@@ -121,3 +125,5 @@ class Domain:
     percept_label: Callable[[Any], str] | None = None
     belief_state_label: Callable[[Any], str] | None = None
     initial_belief: tuple[Any, ...] | None = None
+    csp_spec: dict[str, Any] | None = None
+    game_spec: dict[str, Any] | None = None

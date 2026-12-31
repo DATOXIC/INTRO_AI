@@ -93,6 +93,18 @@
     ao_and_solved: { text: "AND GIẢI ĐỦ NHÁNH", cls: "pill-emerald" },
     belief_shrink: { text: "THU GỌN TẬP NIỀM TIN", cls: "pill-emerald" },
     po_propagate: { text: "LAN TRUYỀN NGƯỢC LỜI GIẢI", cls: "pill-emerald" },
+    csp_select: { text: "CHỌN BIẾN CHƯA GÁN", cls: "pill-indigo" },
+    csp_conflict: { text: "XUNG ĐỘT MÀU KỀ", cls: "pill-rose" },
+    csp_assign: { text: "GÁN MÀU HỢP LỆ", cls: "pill-emerald" },
+    csp_prune: { text: "CẮT TỈA MIỀN GIÁ TRỊ", cls: "pill-amber" },
+    csp_arc: { text: "AC-3 XÉT CUNG (Xi → Xj)", cls: "pill-violet" },
+    csp_wipeout: { text: "RỖNG MIỀN (WIPEOUT)", cls: "pill-rose" },
+    csp_backtrack: { text: "QUAY LUI & KHÔI PHỤC", cls: "pill-orange" },
+    adv_call: { text: "GỌI ĐỆ QUY TRÒ CHƠI", cls: "pill-indigo" },
+    adv_leaf: { text: "CHẤM ĐIỂM NÚT LÁ", cls: "pill-sky" },
+    adv_update: { text: "CẬP NHẬT GIÁ TRỊ v", cls: "pill-emerald" },
+    adv_prune: { text: "✂ CẮT TỈA ALPHA-BETA", cls: "pill-rose" },
+    adv_return: { text: "TRẢ GIÁ TRỊ LÊN CHA", cls: "pill-amber" },
   };
 
   const IT_BADGES = {
@@ -154,6 +166,8 @@
   const isSensorless = (algorithm) => algorithm === "sensorless_bfs" || algorithm === "sensorless_dfs";
   const isPo = (algorithm) => algorithm === "po_bfs" || algorithm === "po_dfs";
   const isBelief = (algorithm) => isSensorless(algorithm) || isPo(algorithm);
+  const isCsp = (algorithm) => algorithm === "csp_bt" || algorithm === "csp_fc" || algorithm === "csp_ac3" || algorithm === "csp_mac";
+  const isAdv = (algorithm) => algorithm === "minimax" || algorithm === "alpha_beta" || algorithm === "expectimax";
   const usesHeuristic = (algorithm) => isInf(algorithm) || isLocal(algorithm);
 
   function badgeFor(ev, algorithm) {
@@ -280,6 +294,24 @@
     explored: "các lời gọi OR / AND đã trả về",
     frontierTitle: "Ngăn xếp sâu nhất",
   };
+  const CSP_LABELS = {
+    kind: "ngăn xếp các phép gán biến (Backtracking)",
+    out: "đáy = rỗng",
+    in: "gán / quay lui ở ĐỈNH ▶",
+    container: "Ngăn xếp gán biến",
+    next: "Đang gán",
+    explored: "các nhánh gán đã quay lui",
+    frontierTitle: "Độ sâu gán tối đa",
+  };
+  const ADV_LABELS = {
+    kind: "ngăn xếp lời gọi đệ quy MAX / MIN / CHANCE",
+    out: "đáy = gốc MAX",
+    in: "gọi / trả về ở ĐỈNH ▶",
+    container: "Ngăn xếp trò chơi",
+    next: "Đang xét",
+    explored: "các nút trò chơi đã tính xong",
+    frontierTitle: "Độ sâu ngăn xếp",
+  };
   const ALGO_LABELS = {
     bfs: { name: "BFS", kind: "hàng đợi FIFO", out: "◀ pop ở ĐẦU", in: "enqueue ở CUỐI ▶", container: "Hàng đợi", next: "Ra tiếp" },
     dfs: { name: "DFS", kind: "ngăn xếp LIFO", out: "đáy", in: "push & pop ở ĐỈNH ▶", container: "Ngăn xếp", next: "Pop tiếp" },
@@ -303,6 +335,13 @@
     sensorless_dfs: { name: "Sensorless DFS", ...SENSORLESS_DFS_LABELS },
     po_bfs: { name: "PO-BFS", ...PO_BFS_LABELS },
     po_dfs: { name: "PO-DFS", ...PO_DFS_LABELS },
+    csp_bt: { name: "CSP Backtracking", ...CSP_LABELS },
+    csp_fc: { name: "CSP Forward Checking", ...CSP_LABELS },
+    csp_ac3: { name: "CSP AC-3", ...CSP_LABELS },
+    csp_mac: { name: "CSP MAC (AC-3)", ...CSP_LABELS },
+    minimax: { name: "Minimax", ...ADV_LABELS },
+    alpha_beta: { name: "Alpha-Beta", ...ADV_LABELS },
+    expectimax: { name: "Expectimax", ...ADV_LABELS },
   };
 
   const state = {
@@ -312,6 +351,8 @@
     heuristics: {},
     vacStart: { robot: 0, dirt: [true, true] },
     vacuumRooms: [2, 3, 4, 5, 6],
+    mapId: "australia",
+    gameId: "aima_52",
     compare: { enabled: false, runs: [], sides: [], maxTick: 0, algos: ["bfs", "dfs"] },
     stepMode: "micro",
     size: 3,
@@ -343,7 +384,7 @@
       renderStep();
     },
     predictActive: () => state.predict.enabled,
-    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm) || isLocal(state.algorithm) || isAndOr(state.algorithm) || isBelief(state.algorithm),
+    isRecursive: () => isLimited(state.algorithm) || isInf(state.algorithm) || isLocal(state.algorithm) || isAndOr(state.algorithm) || isBelief(state.algorithm) || isCsp(state.algorithm) || isAdv(state.algorithm),
     rerun: () => runSearch(false),
     solveOriginal: () => apiJson("/api/solve", { method: "POST", body: JSON.stringify(buildPayload(true)) }),
   };
@@ -421,6 +462,25 @@
     beliefModeSelect: document.getElementById("beliefModeSelect"),
     sensorModeWrap: document.getElementById("sensorModeWrap"),
     sensorModeSelect: document.getElementById("sensorModeSelect"),
+    cspOptionsBlock: document.getElementById("cspOptionsBlock"),
+    cspColorsSelect: document.getElementById("cspColorsSelect"),
+    cspVarOrderSelect: document.getElementById("cspVarOrderSelect"),
+    cspBlock: document.getElementById("cspBlock"),
+    cspTitle: document.getElementById("cspTitle"),
+    cspKind: document.getElementById("cspKind"),
+    cspCountBadge: document.getElementById("cspCountBadge"),
+    cspInfo: document.getElementById("cspInfo"),
+    cspMapSvg: document.getElementById("cspMapSvg"),
+    cspDomainTableWrap: document.getElementById("cspDomainTableWrap"),
+    cspArcQueueWrap: document.getElementById("cspArcQueueWrap"),
+    cspArcCount: document.getElementById("cspArcCount"),
+    cspArcQueue: document.getElementById("cspArcQueue"),
+    advBlock: document.getElementById("advBlock"),
+    advTitle: document.getElementById("advTitle"),
+    advKind: document.getElementById("advKind"),
+    advCountBadge: document.getElementById("advCountBadge"),
+    advInfo: document.getElementById("advInfo"),
+    advWindowBar: document.getElementById("advWindowBar"),
     legendAndNode: document.getElementById("legendAndNode"),
     saOptionsBlock: document.getElementById("saOptionsBlock"),
     saT0Input: document.getElementById("saT0Input"),
@@ -815,8 +875,96 @@
     container.appendChild(grid);
   }
 
+  function isCspState(st) {
+    return Boolean(st && typeof st === "object" && !Array.isArray(st) && st.kind === "csp");
+  }
+
+  function renderCspState(container, cspSt, opts = {}) {
+    container.innerHTML = "";
+    container.classList.remove("puzzle-board-empty", "board-popped", "board-new", "board-dup", "board-goal", "vac-board", "size-2", "size-3", "size-4");
+    container.classList.add("belief-board-box");
+    container.style.gridTemplateColumns = "";
+    if (opts.boardCls) container.classList.add(opts.boardCls);
+
+    const head = document.createElement("div");
+    head.className = "belief-board-head";
+    head.textContent = `Đã gán: ${cspSt.assigned_count} / ${cspSt.total_vars} vùng`;
+    container.appendChild(head);
+
+    const wrap = document.createElement("div");
+    wrap.className = "csp-mini-chips";
+    const entries = Object.entries(cspSt.assignment || {});
+    const pal = cspSt.palette || {};
+    if (!entries.length) {
+      const empty = document.createElement("span");
+      empty.className = "meta-muted";
+      empty.textContent = "∅ (chưa gán màu)";
+      wrap.appendChild(empty);
+    } else {
+      for (const [v, color] of entries) {
+        const chip = document.createElement("span");
+        chip.className = "csp-mini-chip";
+        chip.style.background = pal[color] || "#64748b";
+        chip.textContent = `${v}=${color}`;
+        wrap.appendChild(chip);
+      }
+    }
+    container.appendChild(wrap);
+  }
+
+  function isTttState(st) {
+    return Boolean(st && typeof st === "object" && !Array.isArray(st) && st.kind === "tictactoe");
+  }
+  function isGameNodeState(st) {
+    return Boolean(st && typeof st === "object" && !Array.isArray(st) && st.kind === "game_node");
+  }
+
+  function renderTtt(container, st, opts = {}) {
+    container.innerHTML = "";
+    container.classList.remove("puzzle-board-empty", "board-popped", "board-new", "board-dup", "board-goal", "vac-board", "belief-board-box", "size-2", "size-3", "size-4");
+    container.style.gridTemplateColumns = "";
+    if (opts.boardCls) container.classList.add(opts.boardCls);
+    const grid = document.createElement("div");
+    grid.className = "ttt-board";
+    for (const row of (st.board || [])) {
+      for (const cell of row) {
+        const d = document.createElement("div");
+        d.className = "ttt-cell" + (cell === "X" ? " is-x" : cell === "O" ? " is-o" : "");
+        d.textContent = cell || "·";
+        grid.appendChild(d);
+      }
+    }
+    container.appendChild(grid);
+  }
+
+  function renderGameNode(container, st, opts = {}) {
+    container.innerHTML = "";
+    container.classList.remove("puzzle-board-empty", "board-popped", "board-new", "board-dup", "board-goal", "vac-board", "belief-board-box", "size-2", "size-3", "size-4");
+    container.style.gridTemplateColumns = "";
+    if (opts.boardCls) container.classList.add(opts.boardCls);
+    const card = document.createElement("div");
+    card.className = "game-node-card";
+    const g = document.createElement("span");
+    g.className = "game-node-glyph";
+    g.textContent = st.player === "MAX" ? "▲" : st.player === "MIN" ? "▼" : st.player === "CHANCE" ? "●" : "■";
+    const nm = document.createElement("span");
+    nm.className = "game-node-name";
+    nm.textContent = st.label || "—";
+    const meta = document.createElement("span");
+    meta.className = "game-node-meta";
+    meta.textContent = st.value !== undefined && st.value !== null ? `utility = ${st.value}` : st.player;
+    card.append(g, nm, meta);
+    container.appendChild(card);
+  }
+
   function renderState(container, st, opts = {}) {
-    if (isBeliefState(st)) {
+    if (isTttState(st)) {
+      renderTtt(container, st, opts);
+    } else if (isGameNodeState(st)) {
+      renderGameNode(container, st, opts);
+    } else if (isCspState(st)) {
+      renderCspState(container, st, opts);
+    } else if (isBeliefState(st)) {
       renderBelief(container, st, opts);
     } else if (st && !Array.isArray(st)) {
       renderVacuum(container, st, opts);
@@ -928,14 +1076,73 @@
     return wrap;
   }
 
+  function buildMiniCsp(cspSt) {
+    const wrap = document.createElement("div");
+    wrap.className = "mini-board-cell vac";
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.alignItems = "center";
+    wrap.style.gap = "2px";
+    wrap.style.padding = "4px 6px";
+    const big = document.createElement("span");
+    big.style.fontWeight = "800";
+    big.style.fontSize = "11px";
+    big.style.fontFamily = "var(--font-mono)";
+    big.textContent = `${cspSt.assigned_count}/${cspSt.total_vars}`;
+    wrap.appendChild(big);
+    const dots = document.createElement("div");
+    dots.style.display = "flex";
+    dots.style.gap = "2px";
+    const pal = cspSt.palette || {};
+    Object.values(cspSt.assignment || {}).forEach((c) => {
+      const d = document.createElement("span");
+      d.style.width = "7px";
+      d.style.height = "7px";
+      d.style.borderRadius = "999px";
+      d.style.background = pal[c] || "#64748b";
+      dots.appendChild(d);
+    });
+    if (dots.childElementCount) wrap.appendChild(dots);
+    return wrap;
+  }
+
+  function buildMiniTtt(st) {
+    const grid = document.createElement("div");
+    grid.className = "ttt-mini";
+    for (const row of (st.board || [])) {
+      for (const cell of row) {
+        const d = document.createElement("div");
+        d.className = "ttt-mini-cell" + (cell === "X" ? " is-x" : cell === "O" ? " is-o" : "");
+        d.textContent = cell || "";
+        grid.appendChild(d);
+      }
+    }
+    return grid;
+  }
+
+  function buildMiniGameNode(st) {
+    const box = document.createElement("div");
+    box.className = "mini-board-cell vac";
+    box.style.padding = "4px 6px";
+    box.style.fontFamily = "var(--font-mono)";
+    box.style.fontWeight = "800";
+    box.style.fontSize = "11px";
+    const sym = st.player === "MAX" ? "▲" : st.player === "MIN" ? "▼" : st.player === "CHANCE" ? "●" : "■";
+    box.textContent = `${sym} ${st.label}${st.value !== undefined && st.value !== null ? ` (${st.value})` : ""}`;
+    return box;
+  }
+
   function buildMiniBoard(st) {
+    if (isTttState(st)) return buildMiniTtt(st);
+    if (isGameNodeState(st)) return buildMiniGameNode(st);
+    if (isCspState(st)) return buildMiniCsp(st);
     if (isBeliefState(st)) return buildMiniBelief(st);
     return Array.isArray(st) ? buildMiniMatrix(st) : buildMiniVacuum(st);
   }
 
   function renderGoal(trace) {
     const box = els.goalBoardContainer;
-    if (trace.problem === "vacuum") {
+    if (trace.problem === "vacuum" || trace.problem === "map_coloring" || trace.problem === "adversarial") {
       box.className = "goal-text";
       box.style.gridTemplateColumns = "";
       box.textContent = trace.goal_description || "";
@@ -1857,6 +2064,237 @@
     }
   }
 
+  function renderCspPanel(step, trace, algorithm) {
+    const show = isCsp(algorithm) && Boolean(trace.csp_map);
+    els.cspBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    const map = trace.csp_map;
+    const panel = step.csp_panel || {};
+    const assignment = panel.assignment || {};
+    const domains = panel.domains || {};
+    const origDomains = panel.original_domains || {};
+    const palette = map.palette || {};
+    const colors = map.colors || [];
+    const stats = panel.stats || {};
+
+    els.cspTitle.textContent = `${map.title || "Map Coloring"} (${colors.length} màu)`;
+    els.cspCountBadge.textContent = `${Object.keys(assignment).length}/${map.variables.length}`;
+
+    els.cspInfo.innerHTML = "";
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.cspInfo.appendChild(el);
+    };
+    chip(`phép gán: ${stats.assigns ?? 0}`);
+    chip(`quay lui: ${stats.backtracks ?? 0}`, (stats.backtracks || 0) > 0 ? "var-chip pill-amber" : "var-chip");
+    chip(`kiểm tra: ${stats.checks ?? 0}`);
+    chip(`cắt tỉa miền: ${stats.pruned ?? 0}`, (stats.pruned || 0) > 0 ? "var-chip pill-emerald" : "var-chip");
+
+    const svg = els.cspMapSvg;
+    svg.innerHTML = "";
+    const defs = svgEl("defs");
+    const marker = svgEl("marker", { id: "csp-arc-arrow", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" });
+    marker.appendChild(svgEl("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#7c3aed" }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    const pos = map.positions || {};
+    const conflict = panel.conflict_edge || null;
+    const arc = panel.active_arc || null;
+    const sameEdge = (e, pair) => pair && ((e[0] === pair[0] && e[1] === pair[1]) || (e[0] === pair[1] && e[1] === pair[0]));
+
+    for (const [u, v] of (map.edges || [])) {
+      const pu = pos[u];
+      const pv = pos[v];
+      if (!pu || !pv) continue;
+      const isConflict = sameEdge([u, v], conflict);
+      const isArc = sameEdge([u, v], arc);
+      const line = svgEl("line", {
+        x1: pu[0], y1: pu[1], x2: pv[0], y2: pv[1],
+        stroke: isConflict ? "#e11d48" : isArc ? "#7c3aed" : "#cbd5e1",
+        "stroke-width": isConflict ? 4 : isArc ? 3 : 2,
+      });
+      if (isConflict) line.setAttribute("stroke-dasharray", "6 4");
+      svg.appendChild(line);
+      if (isConflict) {
+        const mx = (pu[0] + pv[0]) / 2;
+        const my = (pu[1] + pv[1]) / 2;
+        svg.appendChild(svgEl("circle", { cx: mx, cy: my, r: 10, fill: "#e11d48" }));
+        const t = svgEl("text", { x: mx, y: my + 4, "text-anchor": "middle", "font-size": 12, "font-weight": 800, fill: "#ffffff" });
+        t.textContent = "≠";
+        svg.appendChild(t);
+      }
+    }
+
+    if (arc && pos[arc[0]] && pos[arc[1]]) {
+      const p1 = pos[arc[0]];
+      const p2 = pos[arc[1]];
+      const dx = p2[0] - p1[0];
+      const dy = p2[1] - p1[1];
+      const dist = Math.hypot(dx, dy) || 1;
+      const sx = p1[0] + (dx / dist) * 28;
+      const sy = p1[1] + (dy / dist) * 28;
+      const ex = p2[0] - (dx / dist) * 30;
+      const ey = p2[1] - (dy / dist) * 30;
+      svg.appendChild(svgEl("line", {
+        x1: sx, y1: sy, x2: ex, y2: ey,
+        stroke: "#7c3aed", "stroke-width": 3, "marker-end": "url(#csp-arc-arrow)",
+      }));
+    }
+
+    for (const v of (map.variables || [])) {
+      const pt = pos[v];
+      if (!pt) continue;
+      const assignedColor = assignment[v];
+      const isWipeout = panel.wipeout_var === v;
+      const isActive = panel.active_var === v;
+      const fill = assignedColor ? (palette[assignedColor] || "#4f46e5") : isWipeout ? "#ffe4e6" : "#f8fafc";
+      const stroke = isWipeout ? "#e11d48" : isActive ? "#4f46e5" : assignedColor ? "#0f172a" : "#94a3b8";
+      const sw = isWipeout || isActive ? 3.5 : assignedColor ? 2.2 : 1.8;
+
+      const g = svgEl("g");
+      if (isActive || isWipeout) {
+        g.appendChild(svgEl("circle", {
+          cx: pt[0], cy: pt[1], r: 29, fill: "none",
+          stroke: isWipeout ? "#e11d48" : "#6366f1", "stroke-width": 2, "stroke-dasharray": "4 3",
+        }));
+      }
+      g.appendChild(svgEl("circle", { cx: pt[0], cy: pt[1], r: 24, fill, stroke, "stroke-width": sw }));
+      const lbl = svgEl("text", {
+        x: pt[0], y: pt[1] + 5, "text-anchor": "middle", "font-size": 12.5, "font-weight": 800,
+        "font-family": "var(--font-mono)", fill: assignedColor ? "#ffffff" : isWipeout ? "#be123c" : "#0f172a",
+      });
+      lbl.textContent = v;
+      g.appendChild(lbl);
+
+      const rem = domains[v] || [];
+      if (!assignedColor) {
+        if (!rem.length) {
+          const emp = svgEl("text", { x: pt[0], y: pt[1] + 38, "text-anchor": "middle", "font-size": 12, "font-weight": 800, fill: "#e11d48" });
+          emp.textContent = "∅";
+          g.appendChild(emp);
+        } else {
+          const span = (rem.length - 1) * 12;
+          rem.forEach((c, idx) => {
+            g.appendChild(svgEl("circle", {
+              cx: pt[0] - span / 2 + idx * 12, cy: pt[1] + 35, r: 4.5,
+              fill: palette[c] || "#64748b", stroke: "#ffffff", "stroke-width": 1,
+            }));
+          });
+        }
+      }
+      const title = svgEl("title");
+      title.textContent = `${(map.labels && map.labels[v]) || v}: ${assignedColor || "chưa gán"} | miền còn: [${rem.join(", ")}]`;
+      g.appendChild(title);
+      svg.appendChild(g);
+    }
+
+    els.cspDomainTableWrap.innerHTML = "";
+    const tbl = document.createElement("table");
+    tbl.className = "csp-domain-table";
+    const thead = document.createElement("thead");
+    const hrow = document.createElement("tr");
+    const thVar = document.createElement("th");
+    thVar.textContent = "Biến";
+    hrow.appendChild(thVar);
+    for (const c of colors) {
+      const th = document.createElement("th");
+      th.textContent = c;
+      hrow.appendChild(th);
+    }
+    thead.appendChild(hrow);
+    tbl.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    const prunedNow = panel.pruned_now || null;
+    for (const v of (map.variables || [])) {
+      const tr = document.createElement("tr");
+      if (panel.active_var === v) tr.classList.add("is-active");
+      if (panel.wipeout_var === v) tr.classList.add("is-wipeout");
+      const tdV = document.createElement("td");
+      tdV.textContent = v;
+      tr.appendChild(tdV);
+      const remSet = new Set(domains[v] || []);
+      for (const c of colors) {
+        const td = document.createElement("td");
+        const dot = document.createElement("span");
+        const isAssigned = assignment[v] === c;
+        const isJustPruned = prunedNow && prunedNow.var === v && prunedNow.val === c;
+        const isAvailable = remSet.has(c);
+        dot.className = "csp-dot" + (isAssigned ? " is-assigned" : "") + (isJustPruned ? " is-just-pruned" : !isAvailable ? " is-pruned" : "");
+        dot.style.background = palette[c] || "#64748b";
+        dot.textContent = isAssigned ? "✓" : isJustPruned || !isAvailable ? "✕" : "";
+        td.appendChild(dot);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tbl.appendChild(tbody);
+    els.cspDomainTableWrap.appendChild(tbl);
+
+    const showQueue = algorithm === "csp_mac" || algorithm === "csp_ac3";
+    els.cspArcQueueWrap.classList.toggle("hidden", !showQueue);
+    if (showQueue) {
+      const q = panel.arc_queue || [];
+      els.cspArcCount.textContent = String(panel.arc_queue_total ?? q.length);
+      els.cspArcQueue.innerHTML = "";
+      if (!q.length) {
+        const em = document.createElement("span");
+        em.className = "meta-muted";
+        em.textContent = "Hàng đợi cung đang rỗng.";
+        els.cspArcQueue.appendChild(em);
+      } else {
+        for (const [a, b] of q) {
+          const pill = document.createElement("span");
+          pill.className = "csp-arc-pill";
+          pill.textContent = `${a} → ${b}`;
+          els.cspArcQueue.appendChild(pill);
+        }
+      }
+    }
+  }
+
+  function renderAdvPanel(step, trace, algorithm) {
+    const show = isAdv(algorithm);
+    els.advBlock.classList.toggle("hidden", !show);
+    if (!show) return;
+    const panel = step.adv_panel || {};
+    const m = step.metrics || {};
+    els.advTitle.textContent = trace.game_title || "Trò chơi đối kháng";
+    els.advCountBadge.textContent = `${m.leaves_eval ?? 0} lá`;
+
+    els.advInfo.innerHTML = "";
+    const chip = (text, cls = "var-chip") => {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = text;
+      els.advInfo.appendChild(el);
+    };
+    chip(`nút mở: ${m.expanded ?? 0}`);
+    chip(`lá đã chấm: ${m.leaves_eval ?? 0}`);
+    if (algorithm === "alpha_beta") {
+      chip(`✂ nhánh cắt: ${m.pruned_branches ?? 0}`, (m.pruned_branches || 0) > 0 ? "var-chip pill-rose" : "var-chip");
+    }
+    if (panel.v !== undefined) chip(`v hiện tại = ${panel.v}`, "var-chip pill-indigo");
+    if (trace.root_value !== null && trace.root_value !== undefined && step.event_type === "goal_late") {
+      chip(`v* = ${trace.root_value} · chọn '${trace.best_action || "—"}'`, "var-chip pill-emerald");
+    }
+
+    const showWin = algorithm === "alpha_beta" && (panel.alpha !== undefined || panel.beta !== undefined);
+    els.advWindowBar.classList.toggle("hidden", !showWin);
+    els.advWindowBar.classList.toggle("is-cutoff", Boolean(panel.cutoff));
+    if (showWin) {
+      els.advWindowBar.textContent = panel.cutoff === "beta"
+        ? `✂ β-CUTOFF: v = ${panel.v} ≥ β = ${panel.beta} (cửa sổ [α=${panel.alpha}, β=${panel.beta}]) → dừng xét các nhánh còn lại!`
+        : panel.cutoff === "alpha"
+        ? `✂ α-CUTOFF: v = ${panel.v} ≤ α = ${panel.alpha} (cửa sổ [α=${panel.alpha}, β=${panel.beta}]) → dừng xét các nhánh còn lại!`
+        : `Cửa sổ Alpha-Beta: α = ${panel.alpha ?? "−∞"}  ·  v = ${panel.v ?? "—"}  ·  β = ${panel.beta ?? "+∞"}`;
+    }
+  }
+
   function getLineageIds(nodeId) {
     if (!state.trace || nodeId === null || nodeId === undefined) return [];
     const nodes = state.trace.nodes;
@@ -2032,6 +2470,7 @@
     const andOr = isAndOr(trace.algorithm);
     const belief = isBelief(trace.algorithm);
     const po = isPo(trace.algorithm);
+    const adv = isAdv(trace.algorithm);
     const costAware = ucs || inf;
     const rec = isLimited(trace.algorithm) || andOr || po;
     const isSuperseded = (n) => n.superseded_step !== null && n.superseded_step !== undefined && stepIdx >= n.superseded_step;
@@ -2167,7 +2606,37 @@
       if (n.id === o.pinnedId) sw = 3;
 
       const isAndNode = (andOr || po) && n.node_kind === "and";
-      if (isAndNode) {
+      if (adv) {
+        if (n.pruned) {
+          fill = "#fff1f2"; stroke = "#f43f5e"; textFill = "#be123c"; dashed = true;
+        }
+        if (n.node_kind === "max") {
+          const poly = svgEl("polygon", {
+            points: `${pt.x},${pt.y - 19} ${pt.x - 20},${pt.y + 15} ${pt.x + 20},${pt.y + 15}`,
+            fill, stroke, "stroke-width": sw,
+          });
+          if (dashed) poly.setAttribute("stroke-dasharray", "3 2");
+          g.appendChild(poly);
+        } else if (n.node_kind === "min") {
+          const poly = svgEl("polygon", {
+            points: `${pt.x - 20},${pt.y - 15} ${pt.x + 20},${pt.y - 15} ${pt.x},${pt.y + 19}`,
+            fill, stroke, "stroke-width": sw,
+          });
+          if (dashed) poly.setAttribute("stroke-dasharray", "3 2");
+          g.appendChild(poly);
+        } else if (n.node_kind === "leaf") {
+          const rect = svgEl("rect", {
+            x: pt.x - 16, y: pt.y - 14, width: 32, height: 28, rx: 5,
+            fill, stroke, "stroke-width": sw,
+          });
+          if (dashed) rect.setAttribute("stroke-dasharray", "3 2");
+          g.appendChild(rect);
+        } else {
+          const circle = svgEl("circle", { cx: pt.x, cy: pt.y, r: 17, fill, stroke, "stroke-width": sw });
+          if (dashed) circle.setAttribute("stroke-dasharray", "3 2");
+          g.appendChild(circle);
+        }
+      } else if (isAndNode) {
         if (!solutionSet.has(n.id) && n.id !== step.cur_id) {
           fill = "#f5f3ff"; stroke = "#7c3aed"; textFill = "#5b21b6";
         }
@@ -2195,7 +2664,9 @@
           x: pt.x, y: pt.y + 4, "text-anchor": "middle", "font-size": isAndNode ? 9 : belief ? 9.5 : 10.5, "font-weight": 700,
           "font-family": "var(--font-mono)", fill: textFill,
         });
-        text.textContent = isAndNode
+        text.textContent = adv
+          ? (n.pruned ? "✂" : n.adv_value !== null && n.adv_value !== undefined ? String(n.adv_value) : `#${n.id}`)
+          : isAndNode
           ? `AND`
           : belief
           ? `|b|=${n.belief_size ?? (n.state && n.state.count) ?? "?"}`
@@ -2204,7 +2675,12 @@
           : `#${n.id}`;
         if (isSuperseded(n)) text.setAttribute("text-decoration", "line-through");
         g.appendChild(text);
-        if (isAndNode && tf.scale >= 0.5) {
+        if (adv && tf.scale >= 0.5) {
+          const gl = svgEl("text", { x: pt.x, y: pt.y + 28, "text-anchor": "middle", "font-size": 8, "font-family": "var(--font-mono)", fill: n.pruned ? "#e11d48" : "#64748b" });
+          const pTxt = n.prob !== null && n.prob !== undefined && trace.algorithm === "expectimax" ? `${Math.round(n.prob * 100)}% ` : "";
+          gl.textContent = n.pruned ? "cắt tỉa" : `${pTxt}${n.action || (n.state && n.state.label) || ""}`;
+          g.appendChild(gl);
+        } else if (isAndNode && tf.scale >= 0.5) {
           const gl = svgEl("text", { x: pt.x, y: pt.y + 25, "text-anchor": "middle", "font-size": 8.5, "font-family": "var(--font-mono)", fill: "#6d28d9" });
           gl.textContent = `${n.action || "SPLIT"}${n.outcome_total > 1 ? ` (×${n.outcome_total})` : ""}`;
           g.appendChild(gl);
@@ -2722,6 +3198,18 @@
     ao_and_solved: ["andor", "frontier"],
     belief_shrink: ["belief", "child", "frontier"],
     po_propagate: ["belief", "frontier"],
+    csp_select: ["csp", "cur"],
+    csp_conflict: ["csp", "check"],
+    csp_assign: ["csp", "frontier", "cur"],
+    csp_prune: ["csp", "check"],
+    csp_arc: ["csp"],
+    csp_wipeout: ["csp", "check"],
+    csp_backtrack: ["csp", "frontier", "explored"],
+    adv_call: ["adv", "frontier", "cur"],
+    adv_leaf: ["adv", "cur"],
+    adv_update: ["adv", "cur", "child"],
+    adv_prune: ["adv", "check"],
+    adv_return: ["adv", "frontier", "explored"],
   };
 
   const ROOT_EVENTS = new Set([
@@ -3442,7 +3930,83 @@
       : "";
   }
 
+  function renderChecklistCsp(step, algorithm) {
+    const p = step.csp_panel || {};
+    els.chkExplored.classList.remove("hidden");
+    els.chkFrontier.classList.remove("hidden");
+    els.chkGoal.classList.remove("hidden");
+    const isConflict = step.event_type === "csp_conflict";
+    const isAssign = step.event_type === "csp_assign";
+    const isPrune = step.event_type === "csp_prune";
+    const isWipe = step.event_type === "csp_wipeout";
+    const isGoal = step.event_type === "goal_late";
+    setCheckRow(
+      els.chkExplored,
+      isConflict ? "fail" : isAssign ? "pass" : "idle",
+      "Màu thử có xung đột hàng xóm đã gán ?",
+      isConflict ? "CÓ" : isAssign ? "KHÔNG" : ""
+    );
+    setCheckRow(
+      els.chkFrontier,
+      isWipe ? "fail" : isPrune ? "pass" : "idle",
+      algorithm === "csp_bt" ? "Backtracking thuần: không cắt miền trước" : "Miền các biến chưa gán còn khác rỗng ?",
+      isWipe ? "RỖNG ∅" : isPrune ? "ĐÃ CẮT" : ""
+    );
+    setCheckRow(
+      els.chkGoal,
+      isGoal ? "hit" : "idle",
+      "Đã gán hợp lệ toàn bộ biến ?",
+      isGoal ? "ĐẠT ĐÍCH" : ""
+    );
+    els.checkVerdict.textContent = isWipe
+      ? "Rỗng miền → quay lui sớm ngay lập tức!"
+      : isConflict
+      ? "Xung đột màu kề → thử màu tiếp theo."
+      : "";
+  }
+
+  function renderChecklistAdv(step, algorithm) {
+    const p = step.adv_panel || {};
+    els.chkExplored.classList.remove("hidden");
+    els.chkFrontier.classList.remove("hidden");
+    els.chkGoal.classList.remove("hidden");
+    const isLeaf = step.event_type === "adv_leaf";
+    const isPrune = step.event_type === "adv_prune";
+    const isGoal = step.event_type === "goal_late";
+    setCheckRow(
+      els.chkExplored,
+      isLeaf ? "pass" : "idle",
+      "Trạng thái hiện tại là nút lá (terminal) ?",
+      isLeaf ? `v=${p.v}` : ""
+    );
+    setCheckRow(
+      els.chkFrontier,
+      isPrune ? "fail" : "idle",
+      algorithm === "alpha_beta" ? "Cắt tỉa (v ≥ β ở MAX hoặc v ≤ α ở MIN) ?" : algorithm === "expectimax" ? "Tính kỳ vọng Σ p · v tại nút CHANCE" : "Duyệt đủ mọi nhánh con",
+      isPrune ? "✂ CẮT" : ""
+    );
+    setCheckRow(
+      els.chkGoal,
+      isGoal ? "hit" : "idle",
+      "Đã tính xong giá trị tối ưu v* tại gốc ?",
+      isGoal ? `v*=${p.v}` : ""
+    );
+    els.checkVerdict.textContent = isPrune
+      ? "Alpha-Beta cắt tỉa nhánh thừa không ảnh hưởng quyết định!"
+      : isGoal
+      ? `Nước đi tối ưu: ${p.best_action || "—"}`
+      : "";
+  }
+
   function renderChecklist(step, cfg, algorithm) {
+    if (isAdv(algorithm)) {
+      renderChecklistAdv(step, algorithm);
+      return;
+    }
+    if (isCsp(algorithm)) {
+      renderChecklistCsp(step, algorithm);
+      return;
+    }
     if (isBelief(algorithm)) {
       renderChecklistBelief(step, algorithm);
       return;
@@ -3863,7 +4427,11 @@
     const hLabel = trace.heuristic ? ` · h: ${trace.heuristic.label}` : "";
     const saCfg = trace.sa_config;
     const bmCfg = trace.beam_config;
-    els.modeSummaryTag.textContent = isBelief(algorithm)
+    els.modeSummaryTag.textContent = isAdv(algorithm)
+      ? `${ALGO_LABELS[algorithm].name} · ${trace.game_mode === "tictactoe" ? "Tic-Tac-Toe 3×3" : "Cây trò chơi"}${trace.root_value !== null && trace.root_value !== undefined ? ` · v*=${trace.root_value}` : ""}`
+      : isCsp(algorithm)
+      ? `${ALGO_LABELS[algorithm].name} · ${trace.num_colors ?? 3} màu · chọn biến: ${(trace.csp_var_order || "static").toUpperCase()}`
+      : isBelief(algorithm)
       ? `${ALGO_LABELS[algorithm].name} · |b₀|=${trace.initial_belief_size ?? "?"} · max_depth=${trace.depth_limit}${trace.sensor_mode && isPo(algorithm) ? ` · cảm biến=${trace.sensor_mode}` : ""}`
       : algorithm === "and_or"
       ? `AND-OR · ${trace.nondeterministic ? "bất định (Erratic)" : "tất định"} · max_depth=${trace.depth_limit}`
@@ -3907,6 +4475,8 @@
     renderLocalPanel(step, trace, algorithm);
     renderAndOrPanel(step, trace, algorithm);
     renderBeliefPanel(step, trace, algorithm);
+    renderCspPanel(step, trace, algorithm);
+    renderAdvPanel(step, trace, algorithm);
 
     const m = step.metrics;
     els.kpiExpanded.textContent = String(m.expanded);
@@ -4109,6 +4679,28 @@
 
       if (data.status === "program_error") {
         showAlert("", "Chương trình đã sửa không chạy được", data.error.message);
+      } else if (data.adversarial) {
+        const st = data.adv_stats || {};
+        showAlert(
+          "",
+          `${algoName}: v* = ${data.root_value} · chọn nước đi '${data.best_action || "—"}'.`,
+          `Đã mở ${st.expanded} nút, chấm ${st.leaves} lá` + (data.algorithm === "alpha_beta" ? `, cắt tỉa ✂ ${st.pruned} nhánh.` : ".")
+        );
+      } else if (data.csp) {
+        const cs = data.csp_stats || {};
+        if (data.status === "solved") {
+          showAlert(
+            "",
+            `${algoName} đã tô màu hợp lệ toàn bộ bản đồ (${data.num_colors} màu)!`,
+            `Phép gán: ${cs.assigns} · Quay lui: ${cs.backtracks} · Kiểm tra ràng buộc: ${cs.checks} · Cắt tỉa miền: ${cs.pruned}.`
+          );
+        } else {
+          showAlert(
+            "warn",
+            `${algoName} kết luận VÔ NGHIỆM với ${data.num_colors} màu.`,
+            `Phép gán: ${cs.assigns} · Quay lui: ${cs.backtracks} · Kiểm tra ràng buộc: ${cs.checks} · Cắt tỉa miền: ${cs.pruned}. Thử chuyển sang 3 màu hoặc so sánh Backtracking vs Forward Check vs AC-3 (MAC).`
+          );
+        }
       } else if (data.belief_search) {
         const sm = data.summary;
         if (data.status === "solved") {
@@ -4243,10 +4835,16 @@
       beam_seed: Number.isFinite(beamSeedRaw) ? Math.max(0, Math.min(999999, beamSeedRaw)) : 42,
       belief_mode: els.beliefModeSelect.value || (state.problem === "vacuum" ? "all" : "diff_blank"),
       sensor_mode: els.sensorModeSelect.value || "blank",
+      csp_colors: Number(els.cspColorsSelect.value) || 3,
+      csp_var_order: els.cspVarOrderSelect.value || "static",
     };
     if (els.heuristicSelect.value) payload.heuristic = els.heuristicSelect.value;
     if (state.problem === "vacuum") {
       payload.start_state = state.vacStart;
+    } else if (state.problem === "map_coloring") {
+      payload.map_id = state.mapId || "australia";
+    } else if (state.problem === "adversarial") {
+      payload.game_id = state.gameId || "aima_52";
     } else {
       payload.size = state.size;
       payload.start_board = state.startBoard;
@@ -4255,7 +4853,7 @@
     return payload;
   }
 
-  const TICK_EVENTS = new Set(["dequeue", "hc_move", "sa_accept", "sa_accept_worse", "beam_select", "ao_or_call", "belief_shrink", "po_propagate"]);
+  const TICK_EVENTS = new Set(["dequeue", "hc_move", "sa_accept", "sa_accept_worse", "beam_select", "ao_or_call", "belief_shrink", "po_propagate", "csp_assign", "csp_backtrack", "csp_wipeout", "adv_call", "adv_leaf", "adv_prune"]);
 
   function deriveRun(algorithm, trace) {
     const steps = trace.steps;
@@ -4996,6 +5594,11 @@
     if (preset.problem === "vacuum") {
       state.vacStart = { robot: preset.start_state.robot, dirt: preset.start_state.dirt.slice() };
       syncVacuumControls();
+    } else if (preset.problem === "map_coloring") {
+      state.mapId = preset.map_id || "australia";
+      if (preset.num_colors) els.cspColorsSelect.value = String(preset.num_colors);
+    } else if (preset.problem === "adversarial") {
+      state.gameId = preset.game_id || "aima_52";
     } else {
       state.size = preset.size;
       els.sizeSelector.querySelectorAll(".seg-btn").forEach((btn) => {
@@ -5027,6 +5630,20 @@
       "Partial-Observable BFS (AIMA mục 4.4): mở rộng theo lớp các belief được phân tách theo cảm biến và <b>lan truyền ngược lời giải</b> (propagate) về gốc ngay khi mọi nhánh con đã solved.",
     po_dfs:
       "Partial-Observable DFS (AIMA mục 4.4): tìm kiếm đệ quy <b>OR / AND</b> trên belief state — nút AND phải giải đủ mọi nhóm cảm biến trả về sau mỗi hành động.",
+    csp_bt:
+      "CSP Backtracking thuần (Russell Fig. 6.5): chọn từng biến chưa gán, thử từng màu không trùng hàng xóm đã gán; nếu bế tắc thì quay lui. Không cắt tỉa miền trước.",
+    csp_fc:
+      "CSP Forward Checking: sau mỗi phép gán, loại ngay màu xung đột khỏi miền các hàng xóm chưa gán. Nếu có biến bị rỗng miền (∅) thì quay lui sớm ngay lập tức.",
+    csp_ac3:
+      "CSP AC-3 tiền xử lý + Backtracking (Russell Fig. 6.3): chạy hàng đợi cung trên toàn đồ thị trước khi gán biến — phát hiện ngay mâu thuẫn trên các vùng đã khóa màu.",
+    csp_mac:
+      "CSP MAC (Maintaining Arc Consistency): sau mỗi phép gán, duy trì <b>nhất quán cung</b> bằng hàng đợi AC-3 để lan truyền cắt tỉa dây chuyền sang cả các biến chưa gán cách xa hơn.",
+    minimax:
+      "Minimax (Russell Fig. 5.3): người chơi <b>MAX (▲)</b> tối đa hóa utility, đối thủ <b>MIN (▼)</b> tối thiểu hóa utility trên toàn bộ cây trò chơi.",
+    alpha_beta:
+      "Alpha-Beta Pruning (Russell Fig. 5.7): cho cùng kết quả như Minimax nhưng duy trì cửa sổ <b>[α, β]</b> và cắt bỏ nhánh thừa ngay khi <b>v ≥ β</b> (ở MAX) hoặc <b>v ≤ α</b> (ở MIN).",
+    expectimax:
+      "Expectimax (Russell 5.5): thay đối thủ MIN bằng nút <b>CHANCE (●)</b> tính giá trị kỳ vọng <b>E[v] = Σ p · v</b> theo phân phối xác suất.",
   };
   const algorithm_note = (algorithm) => BF_NOTES[algorithm];
 
@@ -5068,22 +5685,25 @@
     const andOr = isAndOr(state.algorithm);
     const belief = isBelief(state.algorithm);
     const po = isPo(state.algorithm);
+    const csp = isCsp(state.algorithm);
+    const adv = isAdv(state.algorithm);
     const inf = bf || rbfs;
     const limited = rec || it;
-    els.graphSearchToggle.disabled = ucs || local || andOr || belief;
-    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || local || andOr || belief);
-    els.earlyGoalToggle.disabled = ucs || limited || inf || local || andOr || belief;
-    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf || local || andOr || belief);
+    els.graphSearchToggle.disabled = ucs || local || andOr || belief || csp || adv;
+    els.graphSearchToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || local || andOr || belief || csp || adv);
+    els.earlyGoalToggle.disabled = ucs || limited || inf || local || andOr || belief || csp || adv;
+    els.earlyGoalToggle.closest(".option-toggle").classList.toggle("is-locked", ucs || limited || inf || local || andOr || belief || csp || adv);
     els.ucsOptionNote.classList.toggle("hidden", !ucs);
     els.recOptionNote.classList.toggle("hidden", !limited);
-    els.infOptionNote.classList.toggle("hidden", !inf && !local && !andOr && !belief);
+    els.infOptionNote.classList.toggle("hidden", !inf && !local && !andOr && !belief && !csp && !adv);
     els.heuristicBlock.classList.toggle("hidden", !inf && !local);
     els.saOptionsBlock.classList.toggle("hidden", state.algorithm !== "simulated_annealing");
     els.beamOptionsBlock.classList.toggle("hidden", state.algorithm !== "local_beam");
     els.beliefOptionsBlock.classList.toggle("hidden", !belief);
+    els.cspOptionsBlock.classList.toggle("hidden", !csp);
     els.sensorModeWrap.classList.toggle("hidden", !(po && state.problem === "npuzzle"));
     if (belief) populateBeliefModes();
-    if (inf || local || andOr || belief) {
+    if (inf || local || andOr || belief || csp || adv) {
       els.infOptionNote.innerHTML = rbfs
         ? "RBFS là best-first <b>đệ quy</b>: chỉ giữ MỘT đường đi trong bộ nhớ. Khi f của nhánh đang đi vượt <b>alternative</b> (nhánh anh em tốt nhì) nó <b>quay lui</b>, quên nhánh nhưng ghi nhớ f tốt nhất của nhánh đó, và có thể phải sinh lại nó sau. Kiểm tra đích khi gọi (Late Goal)."
         : algorithm_note(state.algorithm);
@@ -5159,6 +5779,16 @@
 
   async function setProblem(problem, { run = true } = {}) {
     state.problem = problem;
+    if (problem === "map_coloring" && !isCsp(state.algorithm)) {
+      state.algorithm = "csp_bt";
+      updateAlgoLabels();
+    } else if (problem === "adversarial" && !isAdv(state.algorithm)) {
+      state.algorithm = "minimax";
+      updateAlgoLabels();
+    } else if (problem !== "map_coloring" && problem !== "adversarial" && (isCsp(state.algorithm) || isAdv(state.algorithm))) {
+      state.algorithm = "bfs";
+      updateAlgoLabels();
+    }
     populateHeuristics();
     populateBeliefModes();
     els.sensorModeWrap.classList.toggle("hidden", !(isPo(state.algorithm) && problem === "npuzzle"));
@@ -5397,6 +6027,13 @@
       const btn = e.target.closest(".seg-btn");
       if (!btn || btn.dataset.algo === state.algorithm) return;
       state.algorithm = btn.dataset.algo;
+      if (isCsp(state.algorithm) && state.problem !== "map_coloring") {
+        setProblem("map_coloring", { run: false });
+      } else if (isAdv(state.algorithm) && state.problem !== "adversarial") {
+        setProblem("adversarial", { run: false });
+      } else if (!isCsp(state.algorithm) && !isAdv(state.algorithm) && (state.problem === "map_coloring" || state.problem === "adversarial")) {
+        setProblem("npuzzle", { run: false });
+      }
       if ((state.algorithm === "and_or" || isBelief(state.algorithm)) && Number(els.depthLimitInput.value) < 5) {
         els.depthLimitInput.value = "6";
       }
@@ -5406,6 +6043,8 @@
     });
     els.beliefModeSelect.addEventListener("change", () => runSearch(false));
     els.sensorModeSelect.addEventListener("change", () => runSearch(false));
+    els.cspColorsSelect.addEventListener("change", () => runSearch(false));
+    els.cspVarOrderSelect.addEventListener("change", () => runSearch(false));
 
     els.vacRoomsSelector.addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");

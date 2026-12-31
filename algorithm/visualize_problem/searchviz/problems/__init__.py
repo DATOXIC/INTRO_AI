@@ -14,11 +14,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import npuzzle, vacuum
+from . import game_tree, map_coloring, npuzzle, vacuum
 
 PROBLEMS = {
     npuzzle.KIND: npuzzle,
     vacuum.KIND: vacuum,
+    map_coloring.KIND: map_coloring,
+    game_tree.KIND: game_tree,
 }
 
 
@@ -30,4 +32,4 @@ def get_presets() -> list[dict[str, Any]]:
     return presets
 
 
-__all__ = ["PROBLEMS", "get_presets", "npuzzle", "vacuum"]
+__all__ = ["PROBLEMS", "game_tree", "get_presets", "map_coloring", "npuzzle", "vacuum"]

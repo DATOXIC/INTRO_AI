@@ -114,7 +114,7 @@ class TestActionCosts(unittest.TestCase):
     def test_path_cost_is_sum_of_step_costs_for_every_algorithm(self) -> None:
         start = ((1, 2, 3), (5, 0, 6), (4, 7, 8))
         domain = make_npuzzle_domain(start, make_goal_board(3))
-        for algorithm in ALGORITHMS:
+        for algorithm in (a for a in ALGORITHMS if not a.startswith("csp_") and a not in ("minimax", "alpha_beta", "expectimax")):
             res = search_trace(domain, algorithm=algorithm, max_nodes=800)
             self.assertEqual(res["move_costs"], NPUZZLE_MOVE_COSTS)
             by_id = {n["id"]: n for n in res["nodes"]}
@@ -323,6 +323,8 @@ class TestVacuumRooms(unittest.TestCase):
                         if a not in (
                             "dls", "dls_it", "hill_climbing", "simulated_annealing", "local_beam", "and_or",
                             "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
+                            "csp_bt", "csp_fc", "csp_ac3", "csp_mac",
+                            "minimax", "alpha_beta", "expectimax",
                         )
                     ):
                         res = search_trace(domain, algorithm=algorithm, max_nodes=3000)
@@ -421,6 +423,8 @@ class TestApi(unittest.TestCase):
                 "greedy", "astar", "rbfs", "hill_climbing", "simulated_annealing",
                 "local_beam", "and_or",
                 "sensorless_bfs", "sensorless_dfs", "po_bfs", "po_dfs",
+                "csp_bt", "csp_fc", "csp_ac3", "csp_mac",
+                "minimax", "alpha_beta", "expectimax",
             ],
         )
         self.assertEqual(res["vacuum_rooms"], list(range(MIN_ROOMS, MAX_ROOMS + 1)))

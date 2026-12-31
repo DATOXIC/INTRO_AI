@@ -9,14 +9,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from .adversarial import adversarial_trace
 from .and_or import and_or_trace
 from .belief import belief_trace
+from .csp import csp_trace
 from .engine import Engine
 from .models import (
+    ADVERSARIAL_ALGORITHMS,
     ALGORITHMS,
     AND_OR_ALGORITHMS,
     BELIEF_ALGORITHMS,
     BEST_FIRST_ALGORITHMS,
+    CSP_ALGORITHMS,
     DEFAULT_BEAM_K,
     DEFAULT_BEAM_SEED,
     DEFAULT_DEPTH_LIMIT,
@@ -54,6 +58,7 @@ def search_trace(
     sa_seed: int = DEFAULT_SA_SEED,
     beam_k: int = DEFAULT_BEAM_K,
     beam_seed: int = DEFAULT_BEAM_SEED,
+    csp_var_order: str = "static",
 ) -> dict[str, Any]:
     """Chạy thuật toán có ghi vết trên ``domain`` và trả về toàn bộ vết từng dòng mã giả.
 
@@ -77,6 +82,10 @@ def search_trace(
         raise ValueError(f"Thuật toán phải thuộc {ALGORITHMS}, nhận được: {algorithm!r}")
     if not (1 <= max_nodes <= 3000):
         raise ValueError("max_nodes phải nằm trong khoảng [1, 3000].")
+    if algorithm in ADVERSARIAL_ALGORITHMS:
+        return adversarial_trace(domain, algorithm=algorithm, max_nodes=max_nodes)
+    if algorithm in CSP_ALGORITHMS:
+        return csp_trace(domain, algorithm=algorithm, var_order=csp_var_order, max_nodes=max_nodes)
     if algorithm in BELIEF_ALGORITHMS:
         if not (0 <= depth_limit <= MAX_DEPTH_LIMIT):
             raise ValueError(f"depth_limit phải nằm trong khoảng [0, {MAX_DEPTH_LIMIT}].")

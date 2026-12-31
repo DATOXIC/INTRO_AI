@@ -28,6 +28,8 @@
           <div class="segmented" id="problemSelector" role="group" aria-label="Bài toán">
             <button type="button" class="seg-btn active" data-problem="npuzzle">n-Puzzle</button>
             <button type="button" class="seg-btn" data-problem="vacuum">Vacuum</button>
+            <button type="button" class="seg-btn" data-problem="map_coloring" title="Bài toán CSP tô màu bản đồ (Russell &amp; Norvig Ch. 6)">Map Coloring</button>
+            <button type="button" class="seg-btn" data-problem="adversarial" title="Bài toán đối kháng Adversarial (Cây AIMA &amp; Tic-Tac-Toe, Russell Ch. 5)">Trò chơi</button>
           </div>
           <div class="segmented" id="algoSelector" role="group" aria-label="Thuật toán">
             <button type="button" class="seg-btn active" data-algo="bfs">BFS</button>
@@ -49,6 +51,13 @@
             <button type="button" class="seg-btn" data-algo="sensorless_dfs" title="Sensorless DFS (AIMA 4.4): DFS trên tập niềm tin kèm best_depth và giới hạn max_depth">Sensorless DFS</button>
             <button type="button" class="seg-btn" data-algo="po_bfs" title="Partial-Observable BFS (AIMA 4.4): tìm kế hoạch có điều kiện theo cảm biến với lan truyền ngược">PO-BFS</button>
             <button type="button" class="seg-btn" data-algo="po_dfs" title="Partial-Observable DFS (AIMA 4.4): tìm kế hoạch có điều kiện đệ quy OR/AND theo cảm biến">PO-DFS</button>
+            <button type="button" class="seg-btn" data-algo="csp_bt" title="CSP Backtracking thuần (Russell Fig. 6.5): gán biến và quay lui khi xung đột">CSP Backtrack</button>
+            <button type="button" class="seg-btn" data-algo="csp_fc" title="CSP Forward Checking: loại bỏ ngay màu xung đột ở hàng xóm chưa gán, quay lui khi rỗng miền">Forward Check</button>
+            <button type="button" class="seg-btn" data-algo="csp_ac3" title="CSP AC-3 tiền xử lý + Backtracking (Russell Fig. 6.3): rút gọn toàn bộ cung trước khi gán biến">AC-3</button>
+            <button type="button" class="seg-btn" data-algo="csp_mac" title="CSP MAC (Maintaining Arc Consistency): chạy lại AC-3 sau mỗi phép gán biến">MAC (AC-3)</button>
+            <button type="button" class="seg-btn" data-algo="minimax" title="Minimax (Russell Fig. 5.3): MAX tối đa hóa, MIN tối thiểu hóa trên cây trò chơi">Minimax</button>
+            <button type="button" class="seg-btn" data-algo="alpha_beta" title="Alpha-Beta Pruning (Russell Fig. 5.7): cắt tỉa nhánh thừa khi v ≥ β hoặc v ≤ α">Alpha-Beta</button>
+            <button type="button" class="seg-btn" data-algo="expectimax" title="Expectimax (Russell 5.5): thay MIN bằng nút CHANCE tính kỳ vọng Σ p·v">Expectimax</button>
           </div>
           <select id="presetSelect" class="select-input" aria-label="Chọn đề bài mẫu"></select>
         </div>
@@ -114,6 +123,23 @@
         <div class="inline-pair">
           <input id="depthLimitInput" type="number" class="num-input" min="0" max="30" step="1" value="3" aria-label="Giới hạn độ sâu" />
           <span id="depthLimitHint" class="option-note">tầng (IDS tự tăng 0, 1, 2, ...)</span>
+        </div>
+      </div>
+
+      <div id="cspOptionsBlock" class="option-block hidden">
+        <span class="control-label">Tùy chọn CSP (Map Coloring)</span>
+        <div class="inline-pair sa-params">
+          <label class="option-note" for="cspColorsSelect">Số màu</label>
+          <select id="cspColorsSelect" class="select-input select-sm" aria-label="Số màu tô bản đồ">
+            <option value="2">2 màu (Đỏ, Xanh lục)</option>
+            <option value="3" selected>3 màu (Đỏ, Xanh lục, Xanh dương)</option>
+            <option value="4">4 màu (+ Vàng)</option>
+          </select>
+          <label class="option-note" for="cspVarOrderSelect">Chọn biến</label>
+          <select id="cspVarOrderSelect" class="select-input select-sm" aria-label="Chiến lược chọn biến CSP">
+            <option value="static" selected>Tuần tự (mặc định)</option>
+            <option value="mrv">MRV (ít giá trị nhất)</option>
+          </select>
         </div>
       </div>
 
@@ -363,6 +389,33 @@
             <div id="beliefPerceptGroups" class="belief-percept-grid hidden"></div>
             <div id="beliefTransWrap" class="belief-trans-wrap hidden"></div>
             <div id="beliefPlanBox" class="ao-plan-box hidden"></div>
+          </div>
+
+          <div class="stage-block hidden" id="cspBlock" data-zone="csp">
+            <div class="block-head">
+              <span class="block-title"><i class="dot dot-indigo"></i><span id="cspTitle">bản đồ tô màu &amp; miền giá trị (CSP)</span> <small id="cspKind">quan sát gán màu, cắt tỉa miền và cung AC-3 trực tiếp trên bản đồ</small> <span id="cspCountBadge" class="count-pill pill-indigo">0</span></span>
+            </div>
+            <div id="cspInfo" class="rbfs-info"></div>
+            <div class="csp-layout">
+              <div class="csp-map-wrap">
+                <svg id="cspMapSvg" class="csp-map-svg" viewBox="0 0 540 335" role="img" aria-label="Bản đồ tô màu CSP"></svg>
+              </div>
+              <div class="csp-side">
+                <div id="cspDomainTableWrap" class="csp-domain-wrap"></div>
+                <div id="cspArcQueueWrap" class="csp-arc-wrap hidden">
+                  <div class="csp-arc-head">Hàng đợi cung AC-3 <span id="cspArcCount" class="count-pill pill-violet">0</span></div>
+                  <div id="cspArcQueue" class="csp-arc-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-block hidden" id="advBlock" data-zone="adv">
+            <div class="block-head">
+              <span class="block-title"><i class="dot dot-indigo"></i><span id="advTitle">trò chơi đối kháng (Adversarial)</span> <small id="advKind">▲ MAX · ▼ MIN · ● CHANCE · ■ Lá · ✂ Cắt tỉa Alpha-Beta</small> <span id="advCountBadge" class="count-pill pill-indigo">0</span></span>
+            </div>
+            <div id="advInfo" class="rbfs-info"></div>
+            <div id="advWindowBar" class="adv-window-bar hidden"></div>
           </div>
         </div>
 
